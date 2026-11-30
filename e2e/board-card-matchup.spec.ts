@@ -23,7 +23,7 @@ for (const theme of THEMES) {
       const card = page.locator(`${CARD}[href="/comparisons/${comparison!.id}"]`);
       await expect(card).toBeVisible();
 
-      // Base: Llama 3.3 70B (Middle); Challenger: Qwen3.8 27B (Light).
+      // Author-supplied: Llama 3.3 70B (Middle); generated Model: Qwen3.8 27B (Light).
       const marks = card.locator('[data-size-glyph]');
       await expect(marks).toHaveCount(2);
       await expect(marks.nth(0)).toHaveAttribute('data-size-glyph', 'middle');
@@ -42,12 +42,13 @@ for (const theme of THEMES) {
         card.locator('[title="Light weight · 32 GB to run at 4-bit"]'),
       ).toContainText('Light');
 
-      // Base + two extra Challengers cross from Middle to Light.
+      // The first two Models cross from Middle to Light. The matchup tag names
+      // exactly the pair the card previews.
       const matchup = card.locator('[data-matchup="across"]');
-      await expect(matchup).toContainText('Across weight class · Middle vs Light + 2 more');
+      await expect(matchup).toContainText('Across weight class · Middle vs Light');
       await expect(matchup).toHaveAttribute(
         'title',
-        'Across weight classes: Middle weight vs Light weight + 2 more',
+        'Across weight classes: Middle weight vs Light weight',
       );
 
       // A same-class card stays quiet: both Models are Fly weight.
@@ -74,9 +75,17 @@ for (const theme of THEMES) {
 
 test('model names keep room at the 320px card minimum', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
+  const response = await page.request.get('/api/comparisons?q=Rate%20limiter%20in%20Go');
+  const { items } = (await response.json()) as {
+    items: Array<{ id: string; title: string }>;
+  };
+  const comparison = items.find(
+    (item) => item.title === 'Rate limiter in Go with sliding windows',
+  );
+  expect(comparison, 'expected the seeded rate-limiter Comparison').toBeTruthy();
   await page.goto('/?q=Rate+limiter+in+Go');
 
-  const card = page.locator(CARD).first();
+  const card = page.locator(`${CARD}[href="/comparisons/${comparison!.id}"]`);
   await expect(card).toBeVisible();
 
   const names = card.locator('[data-model-name]');
@@ -85,7 +94,7 @@ test('model names keep room at the 320px card minimum', async ({ page }) => {
   await expect(names.nth(1)).toHaveText('Qwen3.8 27B');
 
   // The class mark and the `+N more` count used to share the name row, which
-  // squeezed the Challenger's name to zero width. Each name now gets the
+  // squeezed the generated Model's name to zero width. Each name now gets the
   // column's width beside the monogram instead of competing for it.
   for (const name of await names.all()) {
     const box = await name.boundingBox();

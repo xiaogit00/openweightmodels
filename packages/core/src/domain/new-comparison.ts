@@ -3,7 +3,9 @@
 import { estimateConversationCalls } from './conversation-import';
 import { MAX_PROMPT_CHARS } from './upload';
 
-export const DEFAULT_MAX_CHALLENGERS = 4;
+/** Two to four Models, counting the author-supplied Model when there is one. */
+export const DEFAULT_MAX_MODELS = 4;
+export const MIN_MODELS = 2;
 
 export type SelectableModel = {
   id: string;
@@ -12,12 +14,10 @@ export type SelectableModel = {
   etaSeconds: number;
 };
 
-/** Server and form both derive the Challenger cap from the same env value. */
-export function resolveMaxChallengers(
-  value: string | number | null | undefined,
-): number {
+/** Server and form both derive the Model cap from the same env value. */
+export function resolveMaxModels(value: string | number | null | undefined): number {
   const parsed = typeof value === 'number' ? value : Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_CHALLENGERS;
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_MODELS;
 }
 
 function normalise(value: string) {
@@ -60,28 +60,33 @@ export function matchVendorModels<T extends SelectableModel>(
   );
 }
 
-export function challengerDisabled(
+/**
+ * A Model is disabled when it is the author-supplied Model (which cannot be
+ * removed from the peer set) or when the cap is full and it is not selected.
+ * Selected tiles stay clickable at the cap so the author can deselect.
+ */
+export function modelDisabled(
   modelId: string,
-  baseModelId: string | null,
-  challengerIds: readonly string[],
-  maxChallengers = DEFAULT_MAX_CHALLENGERS,
+  authorModelId: string | null,
+  modelIds: readonly string[],
+  maxModels = DEFAULT_MAX_MODELS,
 ) {
-  if (modelId === baseModelId) return true;
-  return !challengerIds.includes(modelId) && challengerIds.length >= maxChallengers;
+  if (modelId === authorModelId) return true;
+  return !modelIds.includes(modelId) && modelIds.length >= maxModels;
 }
 
-export function toggleChallenger(
+export function toggleModel(
   modelId: string,
-  baseModelId: string | null,
-  challengerIds: readonly string[],
-  maxChallengers = DEFAULT_MAX_CHALLENGERS,
+  authorModelId: string | null,
+  modelIds: readonly string[],
+  maxModels = DEFAULT_MAX_MODELS,
 ): string[] {
-  if (modelId === baseModelId) return [...challengerIds];
-  if (challengerIds.includes(modelId)) {
-    return challengerIds.filter((id) => id !== modelId);
+  if (modelId === authorModelId) return [...modelIds];
+  if (modelIds.includes(modelId)) {
+    return modelIds.filter((id) => id !== modelId);
   }
-  if (challengerIds.length >= maxChallengers) return [...challengerIds];
-  return [...challengerIds, modelId];
+  if (modelIds.length >= maxModels) return [...modelIds];
+  return [...modelIds, modelId];
 }
 
 export type ScheduleEstimate = {
@@ -89,33 +94,45 @@ export type ScheduleEstimate = {
   hint: string;
 };
 
-export type BaseSource = 'upload' | 'write';
+export type AuthorSource = 'upload' | 'write';
 
+/**
+ * Ticket 01 keeps the existing creation paths: an uploaded or pasted reply is
+ * always present, and its Model is part of the peer set. `modelIds` is the full
+ * ordered set and includes the author-supplied Model.
+ */
 export function describeSchedule(input: {
-  /** Which tab supplies the Base output. Defaults to the upload tab. */
-  baseSource?: BaseSource;
+  /** Which tab supplies the author's replies. Defaults to the upload tab. */
+  authorSource?: AuthorSource;
   hasFile: boolean;
-  /** Whether the "Write a prompt" tab has a pasted Base output. */
-  hasBaseOutput?: boolean;
-  baseModelId: string | null;
-  challengerIds: readonly string[];
+  /** Whether the "Write a prompt" tab has a pasted reply. */
+  hasAuthorOutput?: boolean;
+  authorModelId: string | null;
+  modelIds: readonly string[];
+  maxModels?: number;
   prompt: string;
-  /** A Conversation replays every Turn for every Challenger. */
+  /** A Conversation replays every Turn for every generated Model. */
   turnCount?: number;
   models: readonly SelectableModel[];
 }): ScheduleEstimate {
-  const baseSource = input.baseSource ?? 'upload';
-  if (baseSource === 'upload' && !input.hasFile) {
-    return { ready: false, hint: 'Upload a base output to continue' };
+  const authorSource = input.authorSource ?? 'upload';
+  if (authorSource === 'upload' && !input.hasFile) {
+    return { ready: false, hint: 'Upload a conversation to continue' };
   }
-  if (baseSource === 'write' && !input.hasBaseOutput) {
-    return { ready: false, hint: 'Paste the base output to continue' };
+  if (authorSource === 'write' && !input.hasAuthorOutput) {
+    return { ready: false, hint: 'Paste the reply to continue' };
   }
-  if (!input.baseModelId) {
-    return { ready: false, hint: 'Pick the model that generated it' };
+  if (!input.authorModelId) {
+    return { ready: false, hint: 'Pick the model that wrote it' };
   }
-  if (!input.challengerIds.length) {
-    return { ready: false, hint: 'Choose at least one model to compare' };
+  const peers = new Set(input.modelIds);
+  peers.add(input.authorModelId);
+  if (peers.size < MIN_MODELS) {
+    return { ready: false, hint: 'Choose at least two models to compare' };
+  }
+  const maxModels = input.maxModels ?? DEFAULT_MAX_MODELS;
+  if (peers.size > maxModels) {
+    return { ready: false, hint: `Choose at most ${maxModels} models to compare` };
   }
 
   const prompt = input.prompt.trim();
@@ -129,13 +146,9 @@ export function describeSchedule(input: {
     };
   }
 
-  const selected = input.models.filter((model) =>
-    input.challengerIds.includes(model.id),
-  );
-  const calls = estimateConversationCalls(
-    input.turnCount ?? 1,
-    input.challengerIds.length,
-  );
+  const selected = input.models.filter((model) => peers.has(model.id));
+  const generatedCount = [...peers].filter((id) => id !== input.authorModelId).length;
+  const calls = estimateConversationCalls(input.turnCount ?? 1, generatedCount);
   const slowestEtaSeconds = Math.max(0, ...selected.map((model) => model.etaSeconds));
   const callLabel = calls === 1 ? 'hosted API call' : 'hosted API calls';
 

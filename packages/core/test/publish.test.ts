@@ -93,7 +93,7 @@ describe.skipIf(!available)('publishing a comparison', () => {
     }
   });
 
-  it('refuses to publish when every challenger was skipped', async () => {
+  it('refuses to publish when fewer than two responses finished', async () => {
     const fixture = await createJobFixture({
       comparisonStatus: 'ready',
       runStatus: 'skipped',
@@ -102,7 +102,7 @@ describe.skipIf(!available)('publishing a comparison', () => {
     try {
       expect(
         await errorCode(() => publishComparison(fixture.comparisonId, fixture.userId)),
-      ).toBe('no_done_responses');
+      ).toBe('not_enough_responses');
     } finally {
       await fixture.cleanup();
     }

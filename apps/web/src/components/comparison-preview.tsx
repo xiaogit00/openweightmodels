@@ -19,33 +19,33 @@ export type PreviewModel = {
  * Draft.
  */
 export function ComparisonPreview({
-  base,
-  challengers,
+  first,
+  others,
   title,
   categories,
   effort,
   turnCount,
-  baseSnippet,
-  challengerSnippet,
+  firstSnippet,
+  secondSnippet,
   status,
   handle,
   note,
   className,
 }: {
-  base?: PreviewModel | null;
-  challengers: PreviewModel[];
+  first?: PreviewModel | null;
+  others: PreviewModel[];
   title: string;
   categories: CategoryRef[];
   effort: number;
   turnCount?: number;
-  baseSnippet?: string;
-  challengerSnippet?: string;
+  firstSnippet?: string;
+  secondSnippet?: string;
   status: { label: string; tone: 'draft' | 'generating' | 'ready' };
   handle: string;
   note: string;
   className?: string;
 }) {
-  const [first, ...rest] = challengers;
+  const [second, ...rest] = others;
   const effortLabel = ['Low', 'Med', 'High'][Math.max(0, Math.min(2, effort - 1))];
   const category = categories[0]?.name;
   const generating = status.tone === 'generating';
@@ -93,29 +93,26 @@ export function ComparisonPreview({
           <div className="flex flex-col gap-1.5">
             <div className="flex min-w-0 items-center gap-2 text-[13px] text-neutral-200">
               <ModelIcon
-                avatarUrl={base?.avatarUrl}
-                monogram={base?.monogram ?? '–'}
+                avatarUrl={first?.avatarUrl}
+                monogram={first?.monogram ?? '–'}
                 size={20}
                 tone="base"
               />
-              <span className="truncate">{base?.name ?? 'Base model'}</span>
-              <span className="flex-none rounded-xs border border-accent-700 px-[5px] text-[10.5px] font-semibold uppercase leading-4 tracking-[0.08em] text-accent-200">
-                BASE
-              </span>
+              <span className="truncate">{first?.name ?? 'Model'}</span>
             </div>
             <div className="line-clamp-2 text-[13.5px] leading-[1.6] text-neutral-300">
-              {baseSnippet || 'Base output preview'}
+              {firstSnippet || 'Model response preview'}
             </div>
           </div>
 
           <div className="flex flex-col gap-1.5">
             <div className="flex min-w-0 items-center gap-2 text-[13px] text-neutral-200">
               <ModelIcon
-                avatarUrl={first?.avatarUrl}
-                monogram={first?.monogram ?? '–'}
+                avatarUrl={second?.avatarUrl}
+                monogram={second?.monogram ?? '–'}
                 size={20}
               />
-              <span className="truncate">{first?.name ?? 'Compare to…'}</span>
+              <span className="truncate">{second?.name ?? 'Compare to…'}</span>
               {rest.length > 0 && (
                 <span className="flex-none whitespace-nowrap text-[12px] font-normal text-neutral-400">
                   +{rest.length} more
@@ -125,12 +122,12 @@ export function ComparisonPreview({
             <div
               className={cn(
                 'line-clamp-2 text-[13.5px] leading-[1.6]',
-                challengerSnippet
+                secondSnippet
                   ? 'text-neutral-300'
                   : 'italic text-neutral-400',
               )}
             >
-              {challengerSnippet || 'Generated after scheduling'}
+              {secondSnippet || 'Generated after scheduling'}
             </div>
           </div>
         </div>

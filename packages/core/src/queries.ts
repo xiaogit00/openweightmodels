@@ -114,8 +114,8 @@ function snippet(markdown: string) {
   return summariseMarkdown(markdown, 220);
 }
 
-/** A done Response with its Turn's position, so a card can pick Turn 1. */
-type CardResponse = { response: ResponseRow; turnPosition: number };
+/** A done Response with its Turn and Model positions, so a card can pick Turn 1. */
+type CardResponse = { response: ResponseRow; turnPosition: number; modelPosition: number };
 
 type CardData = {
   responsesByComparison: Map<string, CardResponse[]>;
@@ -129,10 +129,7 @@ type CardData = {
  * the live publish payload both go through here, so their projection cannot
  * drift apart.
  */
-async function loadCardData(
-  comparisonIds: string[],
-  extraModelIds: string[] = [],
-): Promise<CardData> {
+async function loadCardData(comparisonIds: string[]): Promise<CardData> {
   const empty: CardData = {
     responsesByComparison: new Map(),
     turnCounts: new Map(),
@@ -144,13 +141,17 @@ async function loadCardData(
   const db = getDb();
   const [responseRows, turnRows, categoriesByComparison] = await Promise.all([
     db
-      .select({ response: responses, turnPosition: turns.position })
+      .select({
+        response: responses,
+        turnPosition: turns.position,
+        modelPosition: responses.modelPosition,
+      })
       .from(responses)
       .innerJoin(turns, eq(turns.id, responses.turnId))
       .where(
         and(inArray(responses.comparisonId, comparisonIds), eq(responses.status, 'done')),
       )
-      .orderBy(responses.createdAt),
+      .orderBy(responses.modelPosition, responses.createdAt),
     db
       .select({ comparisonId: turns.comparisonId })
       .from(turns)
@@ -159,10 +160,7 @@ async function loadCardData(
   ]);
 
   const modelIds = [
-    ...new Set([
-      ...extraModelIds,
-      ...responseRows.map((entry) => entry.response.modelId),
-    ]),
+    ...new Set(responseRows.map((entry) => entry.response.modelId)),
   ];
   const modelRows = modelIds.length
     ? await db.select().from(models).where(inArray(models.id, modelIds))
@@ -208,18 +206,22 @@ function cardFromRows(
 ): ComparisonCard {
   const ordered = [...(cardData.responsesByComparison.get(comparison.id) ?? [])].sort(
     (a, b) => {
-      if (a.response.isBase !== b.response.isBase) return a.response.isBase ? -1 : 1;
+      if (a.modelPosition !== b.modelPosition) return a.modelPosition - b.modelPosition;
       if (a.turnPosition !== b.turnPosition) return a.turnPosition - b.turnPosition;
-      // UUIDv7 ids preserve insertion order, so Challengers keep the order the
+      // UUIDv7 ids preserve insertion order, so Models keep the order the
       // Author picked them in even when a fixture shares one timestamp.
       return a.response.id.localeCompare(b.response.id);
     },
   );
   // The preview comes from Turn 1 only; a later Turn never stands in for the
   // Conversation's opening.
-  const opening = ordered.filter((entry) => entry.turnPosition === 0);
-  const base = opening.find((entry) => entry.response.isBase)?.response;
-  const challenger = opening.find((entry) => !entry.response.isBase)?.response;
+  const openingByModel = new Map<string, ResponseRow>();
+  for (const entry of ordered) {
+    if (entry.turnPosition !== 0) continue;
+    if (!openingByModel.has(entry.response.modelId)) {
+      openingByModel.set(entry.response.modelId, entry.response);
+    }
+  }
 
   const cardModels: CardModel[] = [];
   const seenModels = new Set<string>();
@@ -230,6 +232,9 @@ function cardFromRows(
     seenModels.add(response.modelId);
     cardModels.push(cardModelFromRow(model));
   }
+  const [firstModel, secondModel] = cardModels;
+  const first = firstModel ? openingByModel.get(firstModel.id) : undefined;
+  const second = secondModel ? openingByModel.get(secondModel.id) : undefined;
 
   return {
     id: comparison.id,
@@ -240,8 +245,8 @@ function cardFromRows(
     categories: cardData.categoriesByComparison.get(comparison.id) ?? [],
     effort: comparison.effort,
     models: cardModels,
-    baseSnippet: base ? snippet(base.contentMd) : '',
-    challengerSnippet: challenger ? snippet(challenger.contentMd) : '',
+    firstSnippet: first ? snippet(first.contentMd) : '',
+    secondSnippet: second ? snippet(second.contentMd) : '',
     commentCount: comparison.commentCount,
     annotationCount: comparison.annotationCount,
     author: {
@@ -381,10 +386,7 @@ export async function listComparisons(options: ListOptions = {}): Promise<ListRe
       .select()
       .from(users)
       .where(inArray(users.id, [...new Set(page.map((row) => row.authorId))])),
-    loadCardData(
-      ids,
-      page.map((row) => row.baseModelId),
-    ),
+    loadCardData(ids),
   ]);
   const authorMap = new Map(authorRows.map((row) => [row.id, row]));
 
@@ -463,7 +465,8 @@ export async function getBoardFacets(): Promise<BoardFacets> {
 export type ComparisonBundle = {
   comparison: ComparisonRow;
   author: PublicUser;
-  baseModel: ModelRowWithMetadata;
+  /** The Model whose replies the Author supplied, when one did. */
+  authorModel: ModelRowWithMetadata | null;
   categories: CategoryRef[];
   turns: Array<{ id: string; position: number; prompt: string }>;
   responses: Array<{ response: ResponseRow; model: ModelRowWithMetadata }>;
@@ -496,38 +499,35 @@ export async function getComparisonForViewer(
     .from(users)
     .where(eq(users.id, comparison.authorId))
     .limit(1);
-  const [baseModel] = await db
-    .select()
-    .from(models)
-    .where(eq(models.id, comparison.baseModelId))
-    .limit(1);
 
-  if (!author || !baseModel) return null;
+  if (!author) return null;
 
   const [allResponseRows, turnRows] = await Promise.all([
     db
       .select()
       .from(responses)
       .where(eq(responses.comparisonId, id))
-      .orderBy(responses.createdAt),
+      .orderBy(responses.modelPosition, responses.createdAt),
     db
       .select({ id: turns.id, position: turns.position, prompt: turns.prompt })
       .from(turns)
       .where(eq(turns.comparisonId, id))
       .orderBy(turns.position),
   ]);
-  // An added Challenger becomes public with its first finished Turn. From then
-  // on the reader sees the whole Replay, including pending and failed Turns, so
-  // a multi-Turn add streams in and never hides a gap. A Replay with no done
-  // Turn yet stays on the Author's page; a stopped Replay keeps its done Turns
-  // and its skipped tail visible.
+  // A generated Model becomes public with its first finished Turn. From then on
+  // the reader sees the whole Replay, including pending and failed Turns, so a
+  // multi-Turn Model streams in and never hides a gap. Author-supplied
+  // Responses are always visible; a generated Model with no done Turn stays on
+  // the Author's page.
   const doneModelIds = new Set(
     allResponseRows.filter((row) => row.status === 'done').map((row) => row.modelId),
   );
   const responseRows =
     comparison.authorId === viewerId
       ? allResponseRows
-      : allResponseRows.filter((row) => row.isBase || doneModelIds.has(row.modelId));
+      : allResponseRows.filter(
+          (row) => row.source === 'author' || doneModelIds.has(row.modelId),
+        );
   const modelIds = [...new Set(responseRows.map((row) => row.modelId))];
   const modelRows = modelIds.length
     ? await db.select().from(models).where(inArray(models.id, modelIds))
@@ -536,13 +536,16 @@ export async function getComparisonForViewer(
 
   // Responses are written in one transaction, so `created_at` ties and the
   // database is free to return them in any order. The reader expects Turn
-  // order: order by the Turn's position, then break remaining ties stably.
+  // order, then Model position.
   const turnPosition = new Map(turnRows.map((turn) => [turn.id, turn.position]));
   const orderedResponses = responseRows.slice().sort((a, b) => {
     const byTurn = (turnPosition.get(a.turnId) ?? 0) - (turnPosition.get(b.turnId) ?? 0);
     if (byTurn !== 0) return byTurn;
-    return a.createdAt.getTime() - b.createdAt.getTime() || a.modelId.localeCompare(b.modelId);
+    if (a.modelPosition !== b.modelPosition) return a.modelPosition - b.modelPosition;
+    return a.modelId.localeCompare(b.modelId);
   });
+  const authorResponse = allResponseRows.find((row) => row.source === 'author');
+  const authorModelRow = authorResponse ? modelMap.get(authorResponse.modelId) : undefined;
   const categories = comparison.pendingCategories.length
     ? await resolvePendingCategories(comparison.pendingCategories, db)
     : ((await getComparisonCategories([id], db)).get(id) ?? []);
@@ -550,7 +553,7 @@ export async function getComparisonForViewer(
   return {
     comparison,
     author: toPublicUser(author),
-    baseModel: attachModelMetadata(baseModel),
+    authorModel: authorModelRow ?? null,
     categories,
     turns: turnRows,
     responses: orderedResponses
@@ -764,10 +767,18 @@ export type JobBundle = {
   comparison: ComparisonRow;
   author: PublicUser;
   /** Identity only; the Job page does not show class or Run size. */
-  baseModel: Pick<CardModel, 'id' | 'slug' | 'name' | 'monogram' | 'avatarUrl'> | null;
+  authorModel:
+    | (Pick<CardModel, 'id' | 'slug' | 'name' | 'monogram' | 'avatarUrl'> & {
+        modelPosition: number;
+      })
+    | null;
   categories: CategoryRef[];
-  baseSnippet: string;
-  challengerSnippet: string;
+  /** Number of Turns for which the Author supplied a reply. */
+  authorTurnCount: number;
+  /** The opening Turn of the first Model in Model order. */
+  firstSnippet: string;
+  /** The opening Turn of the second Model in Model order. */
+  secondSnippet: string;
   runs: JobRunState[];
 };
 
@@ -792,7 +803,7 @@ export async function getJobForAuthor(
     .from(users)
     .where(eq(users.id, comparison.authorId))
     .limit(1);
-  const [turnRows, runRows] = await Promise.all([
+  const [turnRows, runRows, authorRows] = await Promise.all([
     db
       .select()
       .from(turns)
@@ -801,37 +812,64 @@ export async function getJobForAuthor(
     db
       .select()
       .from(responses)
-      .where(and(eq(responses.jobId, jobId), eq(responses.isBase, false)))
+      .where(and(eq(responses.jobId, jobId), eq(responses.source, 'platform')))
+      .orderBy(responses.modelPosition, responses.createdAt),
+    db
+      .select()
+      .from(responses)
+      .where(
+        and(eq(responses.comparisonId, comparison.id), eq(responses.source, 'author')),
+      )
       .orderBy(responses.createdAt),
   ]);
   const turnMap = new Map(turnRows.map((turn) => [turn.id, turn]));
   const turnCount = turnRows.length;
   const orderedRuns = [...runRows].sort((left, right) => {
+    if (left.modelPosition !== right.modelPosition) {
+      return left.modelPosition - right.modelPosition;
+    }
     const leftTurn = turnMap.get(left.turnId)?.position ?? 0;
     const rightTurn = turnMap.get(right.turnId)?.position ?? 0;
-    if (leftTurn !== rightTurn) return leftTurn - rightTurn;
-    return left.modelId.localeCompare(right.modelId);
+    return leftTurn - rightTurn;
   });
   const modelIds = [
-    ...new Set([comparison.baseModelId, ...runRows.map((row) => row.modelId)]),
+    ...new Set([
+      ...authorRows.map((row) => row.modelId),
+      ...runRows.map((row) => row.modelId),
+    ]),
   ];
-  const modelRows = await db.select().from(models).where(inArray(models.id, modelIds));
-  const modelMap = new Map(modelRows.map((row) => [row.id, row]));
-  const baseModelRow = modelMap.get(comparison.baseModelId);
-  const firstTurnId = turnRows[0]?.id;
-  const [baseResponse] = firstTurnId
-    ? await db
-        .select()
-        .from(responses)
-        .where(
-          and(
-            eq(responses.comparisonId, comparison.id),
-            eq(responses.turnId, firstTurnId),
-            eq(responses.isBase, true),
-          ),
-        )
-        .limit(1)
+  const modelRows = modelIds.length
+    ? await db.select().from(models).where(inArray(models.id, modelIds))
     : [];
+  const modelMap = new Map(modelRows.map((row) => [row.id, row]));
+  const authorResponse = authorRows[0];
+  const authorModelRow = authorResponse ? modelMap.get(authorResponse.modelId) : undefined;
+  const firstTurnId = turnRows[0]?.id;
+
+  // The Job page previews the first two Models in Model order. The author's
+  // Model may sit anywhere in that order.
+  const positions = new Map<string, number>();
+  for (const row of [...authorRows, ...runRows]) {
+    positions.set(row.modelId, row.modelPosition);
+  }
+  const previewModelIds = [...positions.entries()]
+    .sort((left, right) => left[1] - right[1])
+    .map(([modelId]) => modelId)
+    .slice(0, 2);
+  const openingByModel = new Map<string, ResponseRow>();
+  for (const row of authorRows) {
+    if (row.turnId === firstTurnId) openingByModel.set(row.modelId, row);
+  }
+  for (const row of runRows) {
+    if (row.turnId === firstTurnId && row.status === 'done') {
+      openingByModel.set(row.modelId, row);
+    }
+  }
+  const snippetFor = (modelId: string | undefined) => {
+    const row = modelId ? openingByModel.get(modelId) : undefined;
+    return row ? snippet(row.contentMd) : '';
+  };
+
   const categories = comparison.pendingCategories.length
     ? await resolvePendingCategories(comparison.pendingCategories, db)
     : ((await getComparisonCategories([comparison.id], db)).get(comparison.id) ?? []);
@@ -845,21 +883,20 @@ export async function getJobForAuthor(
       avatarUrl: null,
       image: null,
     },
-    baseModel: baseModelRow
+    authorModel: authorModelRow
       ? {
-          id: baseModelRow.id,
-          slug: baseModelRow.slug,
-          name: baseModelRow.displayName,
-          monogram: baseModelRow.monogram,
-          avatarUrl: attachModelMetadata(baseModelRow).avatarUrl,
+          id: authorModelRow.id,
+          slug: authorModelRow.slug,
+          name: authorModelRow.displayName,
+          monogram: authorModelRow.monogram,
+          avatarUrl: attachModelMetadata(authorModelRow).avatarUrl,
+          modelPosition: authorResponse!.modelPosition,
         }
       : null,
     categories,
-    baseSnippet: baseResponse ? snippet(baseResponse.contentMd) : '',
-    challengerSnippet: (() => {
-      const firstDone = orderedRuns.find((row) => row.status === 'done');
-      return firstDone ? snippet(firstDone.contentMd) : '';
-    })(),
+    authorTurnCount: authorRows.length,
+    firstSnippet: snippetFor(previewModelIds[0]),
+    secondSnippet: snippetFor(previewModelIds[1]),
     runs: orderedRuns.map((response) => {
       const model = modelMap.get(response.modelId);
       const turn = turnMap.get(response.turnId);
@@ -870,6 +907,8 @@ export async function getJobForAuthor(
         modelName: model?.displayName ?? 'Unknown model',
         monogram: model?.monogram ?? '??',
         avatarUrl: withMetadata?.avatarUrl ?? null,
+        source: response.source,
+        modelPosition: response.modelPosition,
         status: response.status,
         tokens: response.tokens,
         latencyMs: response.latencyMs,
@@ -916,7 +955,7 @@ export async function getCardById(id: string): Promise<ComparisonCard | null> {
 
   const [author, cardData] = await Promise.all([
     db.select().from(users).where(eq(users.id, comparison.authorId)).limit(1),
-    loadCardData([id], [comparison.baseModelId]),
+    loadCardData([id]),
   ]);
 
   return cardFromRows(comparison, author[0], cardData);

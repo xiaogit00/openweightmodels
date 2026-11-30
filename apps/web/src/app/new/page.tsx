@@ -3,7 +3,7 @@ import {
   getModels,
   listCategories,
   parseModelClassTab,
-  resolveMaxChallengers,
+  resolveMaxModels,
 } from '@owm/core';
 import { getCurrentUser } from '@/lib/auth';
 import { signInPath } from '@/lib/next-path';
@@ -35,7 +35,7 @@ export default async function NewComparisonPage({
   return (
     <NewComparisonClient
       handle={user.handle}
-      maxChallengers={resolveMaxChallengers(process.env.MAX_CHALLENGERS)}
+      maxModels={resolveMaxModels(process.env.MAX_MODELS)}
       initialClass={parseModelClassTab(classParam)}
       categoryLibrary={categories}
       models={models.map((model) => ({

@@ -74,7 +74,7 @@ describe.skipIf(!available)('monthly spend cap', () => {
   });
 
   it('stops a queued Run before the provider is called once the cap is reached', async () => {
-    const fixture = await createJobFixture({ challengers: 2 });
+    const fixture = await createJobFixture({ generated: 2 });
     const original = process.env.MONTHLY_SPEND_CAP_USD;
     process.env.MONTHLY_SPEND_CAP_USD = '1';
 

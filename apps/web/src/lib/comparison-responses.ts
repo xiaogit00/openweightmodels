@@ -2,6 +2,7 @@ import type { ComparisonBundle } from '@owm/core';
 import {
   buildBlocks,
   type Block,
+  type ResponseSource,
   type ResponseStatus,
   type WeightClassMetadata,
 } from '@owm/core/client';
@@ -14,7 +15,8 @@ import {
 export type ComparisonResponseView = {
   id: string;
   jobId: string | null;
-  isBase: boolean;
+  source: ResponseSource;
+  modelPosition: number;
   contentMd: string;
   tokens: number;
   latencyMs: number | null;
@@ -33,20 +35,22 @@ export type ComparisonResponseView = {
 const PENDING_STATUSES = new Set<ResponseStatus>(['queued', 'calling', 'streaming']);
 
 /**
- * Which Challengers are in the middle of a Replay. A reader only sees a Model
- * once it has a finished Turn, so it can only be marked in progress from then
- * on; the Author sees the whole Replay as soon as it is queued. A failed Turn
- * pauses the Replay, so the marker waits for Retry.
+ * Which generated Models are in the middle of a Replay. A reader only sees a
+ * Model once it has a finished Turn, so it can only be marked in progress from
+ * then on; the Author sees the whole Replay as soon as it is queued. A failed
+ * Turn pauses the Replay, so the marker waits for Retry.
  */
 export function modelsWithReplayInProgress(
-  responses: ReadonlyArray<Pick<ComparisonResponseView, 'isBase' | 'status' | 'model'>>,
+  responses: ReadonlyArray<
+    Pick<ComparisonResponseView, 'source' | 'status' | 'model'>
+  >,
   options: { includeModelsWithoutDoneTurn?: boolean } = {},
 ): Set<string> {
   const done = new Set<string>();
   const pending = new Set<string>();
   const failed = new Set<string>();
   for (const response of responses) {
-    if (response.isBase) continue;
+    if (response.source === 'author') continue;
     if (response.status === 'done') done.add(response.model.slug);
     else if (PENDING_STATUSES.has(response.status)) pending.add(response.model.slug);
     else if (response.status === 'failed') failed.add(response.model.slug);
@@ -96,7 +100,8 @@ export function toComparisonResponseViews(
     return {
       id: response.id,
       jobId: response.jobId,
-      isBase: response.isBase,
+      source: response.source,
+      modelPosition: response.modelPosition,
       contentMd: response.contentMd,
       tokens: response.tokens,
       latencyMs: response.latencyMs,

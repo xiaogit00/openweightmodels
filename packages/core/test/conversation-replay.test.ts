@@ -44,9 +44,9 @@ afterAll(async () => {
 });
 
 const script = [
-  { prompt: 'First question', baseOutput: 'BASE ONE' },
-  { prompt: 'Second question', baseOutput: 'BASE TWO' },
-  { prompt: 'Third question', baseOutput: 'BASE THREE' },
+  { prompt: 'First question', authorOutput: 'BASE ONE' },
+  { prompt: 'Second question', authorOutput: 'BASE TWO' },
+  { prompt: 'Third question', authorOutput: 'BASE THREE' },
 ];
 
 async function errorCode(action: () => Promise<unknown>) {
@@ -106,9 +106,9 @@ async function createConversation(
   return createComparison({
     authorId: fixture.userId,
     turns: turnScript,
-    baseModelId: fixture.baseModelId,
+    authorModelId: fixture.authorModelId,
     prompt: '',
-    modelIds: fixture.challengerModelIds,
+    modelIds: [fixture.authorModelId, ...fixture.generatedModelIds],
     title,
     categories: ['Coding'],
     effort: 1,
@@ -117,7 +117,7 @@ async function createConversation(
 
 describe.skipIf(!available)('multi-turn replay', () => {
   it('creates every Turn once and one Response per Model per Turn', async () => {
-    const fixture = await createJobFixture({ challengers: 2 });
+    const fixture = await createJobFixture({ generated: 2 });
     let runIds: string[] = [];
 
     try {
@@ -127,17 +127,17 @@ describe.skipIf(!available)('multi-turn replay', () => {
       expect(conversation?.turns.map((turn) => turn.prompt)).toEqual(
         script.map((turn) => turn.prompt),
       );
-      const baseRows = conversation?.responses.filter(({ response }) => response.isBase) ?? [];
-      expect(baseRows).toHaveLength(3);
-      expect(baseRows.map(({ response }) => response.contentMd).sort()).toEqual(
-        script.map((turn) => turn.baseOutput).sort(),
+      const authorRows = conversation?.responses.filter(({ response }) => response.source === 'author') ?? [];
+      expect(authorRows).toHaveLength(3);
+      expect(authorRows.map(({ response }) => response.contentMd).sort()).toEqual(
+        script.map((turn) => turn.authorOutput).sort(),
       );
       expect(conversation?.comparison.prompt).toBe('First question');
 
       const bundle = await getJobForAuthor(created.jobId, fixture.userId);
       runIds = bundle?.runs.map((run) => run.id) ?? [];
       expect(bundle?.runs).toHaveLength(6);
-      expect(bundle?.runs.map((run) => run.turnNumber)).toEqual([1, 1, 2, 2, 3, 3]);
+      expect(bundle?.runs.map((run) => run.turnNumber)).toEqual([1, 2, 3, 1, 2, 3]);
       expect(bundle?.runs.every((run) => run.turnCount === 3)).toBe(true);
       expect(bundle?.runs.every((run) => run.status === 'queued')).toBe(true);
     } finally {
@@ -146,8 +146,8 @@ describe.skipIf(!available)('multi-turn replay', () => {
     }
   });
 
-  it('imports an AI Exporter upload and replays every Turn for every Challenger', async () => {
-    const fixture = await createJobFixture({ challengers: 2 });
+  it('imports an AI Exporter upload and replays every Turn for every generated Model', async () => {
+    const fixture = await createJobFixture({ generated: 2 });
     let runIds: string[] = [];
 
     try {
@@ -156,9 +156,9 @@ describe.skipIf(!available)('multi-turn replay', () => {
         authorId: fixture.userId,
         fileName: 'DeepSeek_export.md',
         fileText: exporterFile,
-        baseModelId: fixture.baseModelId,
+        authorModelId: fixture.authorModelId,
         prompt: '',
-        modelIds: fixture.challengerModelIds,
+        modelIds: [fixture.authorModelId, ...fixture.generatedModelIds],
         title: '',
         categories: ['Coding'],
         effort: 1,
@@ -179,7 +179,7 @@ describe.skipIf(!available)('multi-turn replay', () => {
 
       const bundle = await getJobForAuthor(imported.jobId, fixture.userId);
       runIds = bundle?.runs.map((run) => run.id) ?? [];
-      expect(bundle?.runs.map((run) => run.turnNumber)).toEqual([1, 1, 2, 2]);
+      expect(bundle?.runs.map((run) => run.turnNumber)).toEqual([1, 2, 1, 2]);
       for (const run of [...bundle!.runs]) {
         await processRun(run.id);
       }
@@ -198,7 +198,7 @@ describe.skipIf(!available)('multi-turn replay', () => {
     }
   });
 
-  it('sends each Challenger its own earlier replies and never the Base replies', async () => {
+  it('sends each generated Model its own earlier replies and never the author-supplied replies', async () => {
     const providerServer = await fakeOpenAi((request) => ({
       status: 200,
       contentType: 'text/event-stream',
@@ -221,10 +221,10 @@ describe.skipIf(!available)('multi-turn replay', () => {
     process.env.OPENROUTER_API_KEY = 'test-key';
 
     const fixture = await createJobFixture({
-      challengers: 2,
+      generated: 2,
       provider: 'openrouter',
       apiBase: providerServer.baseUrl,
-      challengerApiModelIds: ['vendor/alpha', 'vendor/beta'],
+      generatedApiModelIds: ['vendor/alpha', 'vendor/beta'],
     });
     let runIds: string[] = [];
 
@@ -267,7 +267,7 @@ describe.skipIf(!available)('multi-turn replay', () => {
   });
 
   it('fails only the Turn that failed, then retries from it and finishes the Replay', async () => {
-    const fixture = await createJobFixture({ challengers: 1 });
+    const fixture = await createJobFixture({ generated: 1 });
     let runIds: string[] = [];
 
     try {
@@ -307,7 +307,7 @@ describe.skipIf(!available)('multi-turn replay', () => {
   });
 
   it('cascades Skip to every later Turn and labels the stopped Replay on the Comparison', async () => {
-    const fixture = await createJobFixture({ challengers: 1 });
+    const fixture = await createJobFixture({ generated: 1 });
     let runIds: string[] = [];
 
     try {
@@ -329,8 +329,8 @@ describe.skipIf(!available)('multi-turn replay', () => {
 
       await publishComparison(created.id, fixture.userId);
       const published = await getComparisonForViewer(created.id, null);
-      const challengerRows = published?.responses.filter(({ response }) => !response.isBase);
-      expect(challengerRows?.map(({ response }) => response.status)).toEqual([
+      const generatedRows = published?.responses.filter(({ response }) => response.source === 'platform');
+      expect(generatedRows?.map(({ response }) => response.status)).toEqual([
         'done',
         'skipped',
         'skipped',
@@ -342,7 +342,7 @@ describe.skipIf(!available)('multi-turn replay', () => {
   });
 
   it('refuses more than six Turns and more than 100,000 replayed characters', async () => {
-    const fixture = await createJobFixture({ challengers: 1 });
+    const fixture = await createJobFixture({ generated: 1 });
 
     try {
       expect(
@@ -351,7 +351,7 @@ describe.skipIf(!available)('multi-turn replay', () => {
             fixture,
             Array.from({ length: 7 }, (_, index) => ({
               prompt: `Question ${index}`,
-              baseOutput: `Answer ${index}`,
+              authorOutput: `Answer ${index}`,
             })),
           ),
         ),
@@ -360,7 +360,7 @@ describe.skipIf(!available)('multi-turn replay', () => {
       expect(
         await errorCode(() =>
           createConversation(fixture, [
-            { prompt: 'A'.repeat(10_000), baseOutput: 'B'.repeat(90_001) },
+            { prompt: 'A'.repeat(10_000), authorOutput: 'B'.repeat(90_001) },
           ]),
         ),
       ).toBe('conversation_too_long');
@@ -371,9 +371,9 @@ describe.skipIf(!available)('multi-turn replay', () => {
             authorId: fixture.userId,
             fileName: 'conversation.md',
             fileText: 'x'.repeat(MAX_CONVERSATION_BYTES + 1),
-            baseModelId: fixture.baseModelId,
+            authorModelId: fixture.authorModelId,
             prompt: 'A prompt.',
-            modelIds: fixture.challengerModelIds,
+            modelIds: [fixture.authorModelId, ...fixture.generatedModelIds],
             title: 'Too large',
             categories: ['Coding'],
             effort: 1,

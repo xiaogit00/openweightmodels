@@ -41,29 +41,18 @@ export async function POST(request: Request) {
     await enforceRunLimit(user.id);
     const form = await request.formData();
     const file = form.get('file');
-    const baseOutput = String(form.get('base_output') ?? '');
+    const authorOutput = String(form.get('author_output') ?? '');
     const turnsRaw = form.get('turns');
     const hasFile = file instanceof File;
-    const hasBaseOutput = Boolean(baseOutput.trim());
+    const hasAuthorOutput = Boolean(authorOutput.trim());
     const hasTurns = typeof turnsRaw === 'string' && turnsRaw.trim().length > 0;
 
-    if (!hasFile && !hasBaseOutput && !hasTurns) {
+    if ([hasFile, hasAuthorOutput, hasTurns].filter(Boolean).length > 1) {
       return json(
         {
           error: {
-            code: 'file_required',
-            message: 'Upload a base output, paste one, or provide a turn script.',
-          },
-        },
-        { status: 400 },
-      );
-    }
-    if ([hasFile, hasBaseOutput, hasTurns].filter(Boolean).length > 1) {
-      return json(
-        {
-          error: {
-            code: 'base_conflict',
-            message: 'Provide a file, a pasted base output, or a turn script — not more than one.',
+            code: 'author_output_conflict',
+            message: 'Provide a file, a pasted reply, or a turn script — not more than one.',
           },
         },
         { status: 400 },
@@ -93,14 +82,14 @@ export async function POST(request: Request) {
             typeof turn !== 'object' ||
             turn === null ||
             typeof (turn as { prompt?: unknown }).prompt !== 'string' ||
-            typeof (turn as { baseOutput?: unknown }).baseOutput !== 'string',
+            typeof (turn as { authorOutput?: unknown }).authorOutput !== 'string',
         )
       ) {
         return json(
           {
             error: {
               code: 'invalid_turns',
-              message: 'Each turn needs a prompt and a baseOutput string.',
+              message: 'Each turn needs a prompt and an authorOutput string.',
             },
           },
           { status: 400 },
@@ -108,7 +97,7 @@ export async function POST(request: Request) {
       }
       turns = parsed.map((turn) => ({
         prompt: (turn as ConversationTurnInput).prompt,
-        baseOutput: (turn as ConversationTurnInput).baseOutput,
+        authorOutput: (turn as ConversationTurnInput).authorOutput,
       }));
     }
 
@@ -119,7 +108,7 @@ export async function POST(request: Request) {
       uploaded = { fileName: file.name, fileText: decodeUtf8(bytes) };
     }
 
-    const baseModelId = String(form.get('base_model_id') ?? '');
+    const authorModelId = String(form.get('author_model_id') ?? '');
     const prompt = String(form.get('prompt') ?? '');
     const title = String(form.get('title') ?? '');
     const effort = Number(form.get('effort') ?? 1);
@@ -131,8 +120,8 @@ export async function POST(request: Request) {
 
     const result = await createComparison({
       authorId: user.id,
-      ...(uploaded ?? (turns ? { turns } : { baseOutput })),
-      baseModelId,
+      ...(uploaded ?? (turns ? { turns } : { authorOutput })),
+      ...(authorModelId ? { authorModelId } : {}),
       prompt,
       modelIds,
       title,

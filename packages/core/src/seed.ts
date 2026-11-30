@@ -378,13 +378,13 @@ export async function seedDatabase() {
   for (const row of SEED) {
     const author = userMap.get(row.author);
     if (!author) continue;
-    const [baseSlug, ...challengerSlugs] = row.models;
-    const baseModel = baseSlug ? modelMap.get(baseSlug) : undefined;
-    if (!baseModel) continue;
+    const [authorSlug, ...generatedSlugs] = row.models;
+    const authorModel = authorSlug ? modelMap.get(authorSlug) : undefined;
+    if (!authorModel) continue;
 
     const publishedAt = ago(row.minutesAgo);
     const isFirst = comparisonIds.length === 0;
-    const baseContent = isFirst ? LLAMA_BASE : `${row.s0}\n\nThis is the uploaded base output for this prompt.`;
+    const authorContent = isFirst ? LLAMA_BASE : `${row.s0}\n\nThis is the author-supplied response for this prompt.`;
     const headline = isFirst
       ? 'Write a thread-safe sliding-window rate limiter in Go. It should allow N requests per window per key, and explain the trade-offs of your approach.'
       : row.title;
@@ -403,7 +403,6 @@ export async function seedDatabase() {
       title: row.title,
       prompt: headline,
       effort: row.effort,
-      baseModelId: baseModel.id,
       status: 'published',
       createdAt: ago(row.minutesAgo + 5),
       publishedAt,
@@ -428,17 +427,18 @@ export async function seedDatabase() {
       id: uuidv7(),
       comparisonId,
       turnId,
-      modelId: baseModel.id,
-      isBase: true,
-      contentMd: baseContent,
-      tokens: estimateTokens(baseContent),
+      modelId: authorModel.id,
+      source: 'author',
+      modelPosition: 0,
+      contentMd: authorContent,
+      tokens: estimateTokens(authorContent),
       latencyMs: 0,
       status: 'done',
       finishedAt: publishedAt,
       createdAt: publishedAt,
     });
 
-    for (const [index, slug] of challengerSlugs.entries()) {
+    for (const [index, slug] of generatedSlugs.entries()) {
       const model = modelMap.get(slug);
       if (!model) continue;
       const content = isFirst
@@ -448,14 +448,15 @@ export async function seedDatabase() {
             ? DEEPSEEK_BASE
             : slug === 'mistral-large-4'
               ? MISTRAL_BASE
-              : `${row.s1}\n\nThis is a generated challenger response.`
-        : `${row.s1}\n\nThis is a generated challenger response.`;
+              : `${row.s1}\n\nThis is a generated response.`
+        : `${row.s1}\n\nThis is a generated response.`;
       await db.insert(responses).values({
         id: uuidv7(),
         comparisonId,
         turnId,
         modelId: model.id,
-        isBase: false,
+        source: 'platform',
+        modelPosition: index + 1,
         contentMd: content,
         tokens: estimateTokens(content),
         latencyMs: 4200 + index * 900,
@@ -472,7 +473,7 @@ export async function seedDatabase() {
   if (firstId) {
     const responseRows = await db.select().from(responses);
     const firstResponses = responseRows.filter((response) => response.comparisonId === firstId);
-    const base = firstResponses.find((response) => response.isBase);
+    const authorResponse = firstResponses.find((response) => response.source === 'author');
     const qwen = firstResponses.find(
       (response) => response.modelId === modelMap.get('qwen-3-8-27b')?.id,
     );
@@ -531,7 +532,7 @@ export async function seedDatabase() {
     };
 
     await insertAnnotation({
-      responseId: base?.id,
+      responseId: authorResponse?.id,
       kind: 'bug',
       quote: 'now.Sub(h[cut]) > l.window',
       author: 'kev',
@@ -544,7 +545,7 @@ export async function seedDatabase() {
     });
 
     await insertAnnotation({
-      responseId: base?.id,
+      responseId: authorResponse?.id,
       kind: 'good',
       quote: 'pair it with a periodic sweep',
       author: 'ana',
@@ -598,7 +599,7 @@ export async function seedDatabase() {
     });
 
     await insertAnnotation({
-      responseId: base?.id,
+      responseId: authorResponse?.id,
       kind: 'hallucination',
       quote: 'ZREMRANGEBYSCORE plus ZCARD pipeline',
       author: 'mira',

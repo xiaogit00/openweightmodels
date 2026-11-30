@@ -19,7 +19,7 @@ export const serverEnv: Record<string, string> = {
   PROVIDER: 'mock',
   MOCK_DELAY_MS: '5',
   MOCK_FAIL_ONCE: 'false',
-  MAX_CHALLENGERS: '4',
+  MAX_MODELS: '4',
   JOBS_PER_HOUR: '50',
   RUNS_PER_DAY: '200',
   // The suite signs several tests in as the same seed users in quick

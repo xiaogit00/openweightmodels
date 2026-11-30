@@ -22,12 +22,13 @@ export type ComparisonPageData = {
     authorId: string;
   };
   author: PublicUser;
-  baseModel: {
+  /** The Model whose replies the Author supplied, when one did. */
+  authorModel: {
     slug: string;
     name: string;
     monogram: string;
     avatarUrl: string | null;
-  } & WeightClassMetadata;
+  } & WeightClassMetadata | null;
   responses: ComparisonResponseView[];
   annotations: AnnotationView[];
   comments: CommentView[];
@@ -44,7 +45,7 @@ export type ComparisonPageData = {
       family: string;
     } & WeightClassMetadata
   >;
-  maxChallengers: number;
+  maxModels: number;
   currentUserId: string | null;
   viewerSignedIn: boolean;
   viewerSuspended: boolean;

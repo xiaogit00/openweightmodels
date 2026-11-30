@@ -11,7 +11,7 @@ This repository is the production-intended implementation of the design handoff 
 - Next.js 16 App Router, React 19, TypeScript
 - Tailwind v4 + Radix primitives + Phosphor icons
 - Postgres 17 + Drizzle ORM
-- Redis + BullMQ (one job per Turn; a Challenger's Turns chain in order)
+- Redis + BullMQ (one job per Turn; a Model's Turns chain in order)
 - SSE with Redis pub/sub and Postgres replay
 - AWS ECS Fargate + RDS + ElastiCache + SES target (ADR 0006)
 
@@ -106,7 +106,7 @@ The worker validates this at startup: `PROVIDER=openrouter` without
 `OPENROUTER_API_KEY` fails with the missing variable named, and a real mode
 never falls back to mock. Keep the key out of shell history by putting it in
 `.env.local` (gitignored); Next, the worker and the db scripts read it. Each
-Challenger receives the same frozen Prompt,
+Model receives the same frozen Prompt,
 `temperature: 0.7`, `max_tokens: 16384`, streaming and a 300-second timeout;
 the final content, provider-reported completion tokens, latency and cost are
 stored on the Response. The key stays in the environment and is redacted from
@@ -258,8 +258,8 @@ design_handoff_openweightmodels/   Read-only design handoff
 
 - A Comparison is a user-authored post; duplicate Prompts are allowed.
 - Reading is public; creating, annotating, commenting, voting and publishing require a session and a claimed handle.
-- Prompt and Base output freeze after scheduling; title/categories/effort stay editable.
-- Publish requires at least one Done Challenger; drafts are author-only and return `404` to everyone else.
+- Prompt and author-supplied replies freeze after scheduling; title/categories/effort stay editable.
+- Publish requires at least two finished Responses; drafts are author-only and return `404` to everyone else.
 - Annotations are stored as UTF-16 offsets into raw markdown and must fit within one annotatable text node or fenced code block.
 - Votes live only in the `votes` table; self-voting is rejected.
 - Discussion replies are one level deep.

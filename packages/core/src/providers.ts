@@ -11,7 +11,7 @@ export type GenerateInput = {
   model: ModelRow;
   /**
    * The message array for this Turn: the Conversation's user messages so far,
-   * interleaved with this Model's own earlier replies. The Base model's replies
+   * interleaved with this Model's own earlier replies. The author-supplied replies
    * never appear.
    */
   messages: ChatMessage[];
@@ -34,7 +34,7 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /**
  * Reasoning-capable Models spend part of this budget before emitting any
  * visible text, so a small cap can exhaust the response on thinking alone.
- * Kept uniform across Challengers so a Comparison stays fair.
+ * Kept uniform across Models so a Comparison stays fair.
  */
 export const MAX_OUTPUT_TOKENS = 16_384;
 
@@ -44,7 +44,7 @@ export const PROVIDER_TIMEOUT_MS = 300_000;
 /**
  * OpenRouter's `web` plugin runs a search before the model answers and folds
  * the results into the prompt. It is opt-in because it is billed per search
- * result, and every Challenger must receive the same search budget or the
+ * result, and every Model must receive the same search budget or the
  * Comparison stops being fair.
  */
 export const WEB_SEARCH_MAX_RESULTS = 5;

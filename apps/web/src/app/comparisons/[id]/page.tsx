@@ -5,7 +5,7 @@ import {
   getCommentViews,
   getComparisonForViewer,
   getModels,
-  resolveMaxChallengers,
+  resolveMaxModels,
 } from '@owm/core';
 import { getCurrentUser } from '@/lib/auth';
 import { toComparisonResponseViews } from '@/lib/comparison-responses';
@@ -55,7 +55,7 @@ export default async function ComparisonPage({
         authorId: bundle.comparison.authorId,
       }}
       author={bundle.author}
-      baseModel={cardModelFromRow(bundle.baseModel)}
+      authorModel={bundle.authorModel ? cardModelFromRow(bundle.authorModel) : null}
       responses={toComparisonResponseViews(bundle)}
       annotations={annotations}
       comments={comments}
@@ -72,7 +72,7 @@ export default async function ComparisonPage({
         weightClass: model.weightClass,
         runSizeGb: model.runSizeGb,
       }))}
-      maxChallengers={resolveMaxChallengers(process.env.MAX_CHALLENGERS)}
+      maxModels={resolveMaxModels(process.env.MAX_MODELS)}
       currentUserId={user?.handle ? user.id : null}
       viewerSignedIn={user !== null}
       viewerSuspended={Boolean(user?.suspendedAt)}

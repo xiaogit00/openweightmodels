@@ -10,7 +10,7 @@ import {
   getDb,
   getJobForAuthor,
   getNotifications,
-  MAX_BASE_OUTPUT_CHARS,
+  MAX_AUTHOR_OUTPUT_CHARS,
   processRun,
   publishComparison,
   turns,
@@ -58,12 +58,12 @@ afterEach(() => {
 
 describe.skipIf(!available)('create → generate → publish', () => {
   it('runs an uploaded file through the mock pipeline and publishes it to the Board', async () => {
-    const fixture = await createJobFixture({ challengers: 2 });
+    const fixture = await createJobFixture({ generated: 2 });
     const title = `Pipeline ${fixture.comparisonId.slice(-8)}`;
     const fileText = [
       '---',
       'prompt: Write a thread-safe sliding-window rate limiter in Go.',
-      `model: ${fixture.baseModelSlug}`,
+      `model: ${fixture.authorModelSlug}`,
       '---',
       '',
       '```go',
@@ -80,9 +80,9 @@ describe.skipIf(!available)('create → generate → publish', () => {
         authorId: fixture.userId,
         fileName: 'answer.md',
         fileText,
-        baseModelId: fixture.baseModelId,
+        authorModelId: fixture.authorModelId,
+        modelIds: [fixture.authorModelId, ...fixture.generatedModelIds],
         prompt: '',
-        modelIds: fixture.challengerModelIds,
         title,
         categories: ['Coding'],
         effort: 2,
@@ -95,7 +95,7 @@ describe.skipIf(!available)('create → generate → publish', () => {
       createdResponseIds = queued?.runs.map((run) => run.id) ?? [];
 
       const draft = await getComparisonForViewer(created.id, fixture.userId);
-      const base = draft?.responses.find(({ response }) => response.isBase);
+      const base = draft?.responses.find(({ response }) => response.source === 'author');
       expect(base?.response.contentMd).toContain('const x = 1');
       expect(base?.response.contentMd).toContain('The trade-off is memory.');
       expect(await getComparisonForViewer(created.id, null)).toBeNull();
@@ -134,7 +134,7 @@ describe.skipIf(!available)('create → generate → publish', () => {
   });
 
   it('creates one Turn from a written prompt and a pasted Base output', async () => {
-    const fixture = await createJobFixture({ challengers: 1 });
+    const fixture = await createJobFixture({ generated: 1 });
     const title = `Written ${fixture.comparisonId.slice(-8)}`;
     const prompt = 'Explain a sliding-window rate limiter in Go.';
     const reply = 'A window keeps only the timestamps inside the current span.';
@@ -143,10 +143,10 @@ describe.skipIf(!available)('create → generate → publish', () => {
     try {
       const created = await createComparison({
         authorId: fixture.userId,
-        baseOutput: reply,
-        baseModelId: fixture.baseModelId,
+        authorOutput: reply,
+        authorModelId: fixture.authorModelId,
+        modelIds: [fixture.authorModelId, ...fixture.generatedModelIds],
         prompt,
-        modelIds: fixture.challengerModelIds,
         title,
         categories: ['Coding'],
         effort: 1,
@@ -161,7 +161,7 @@ describe.skipIf(!available)('create → generate → publish', () => {
 
       const draft = await getComparisonForViewer(created.id, fixture.userId);
       expect(draft?.comparison.prompt).toBe(prompt);
-      const base = draft?.responses.find(({ response }) => response.isBase);
+      const base = draft?.responses.find(({ response }) => response.source === 'author');
       expect(base?.response.contentMd).toBe(reply);
       expect(
         draft?.responses.every(({ response }) => response.turnId === turnRows[0]!.id),
@@ -189,11 +189,11 @@ describe.skipIf(!available)('create → generate → publish', () => {
   });
 
   it('defaults the title from the prompt and refuses an invalid pasted Base output', async () => {
-    const fixture = await createJobFixture({ challengers: 1 });
+    const fixture = await createJobFixture({ generated: 1 });
     const required = {
       authorId: fixture.userId,
-      baseModelId: fixture.baseModelId,
-      modelIds: fixture.challengerModelIds,
+      authorModelId: fixture.authorModelId,
+      modelIds: [fixture.authorModelId, ...fixture.generatedModelIds],
       categories: ['Coding'],
       effort: 1,
     };
@@ -202,7 +202,7 @@ describe.skipIf(!available)('create → generate → publish', () => {
     try {
       const created = await createComparison({
         ...required,
-        baseOutput: 'A base answer.',
+        authorOutput: 'A base answer.',
         prompt: 'Explain a sliding-window rate limiter in Go.',
         title: '',
       });
@@ -214,7 +214,7 @@ describe.skipIf(!available)('create → generate → publish', () => {
         await errorCode(() =>
           createComparison({
             ...required,
-            baseOutput: '   ',
+            authorOutput: '   ',
             prompt: 'A prompt.',
             title: 'Blank output',
           }),
@@ -224,7 +224,7 @@ describe.skipIf(!available)('create → generate → publish', () => {
         await errorCode(() =>
           createComparison({
             ...required,
-            baseOutput: 'x'.repeat(MAX_BASE_OUTPUT_CHARS + 1),
+            authorOutput: 'x'.repeat(MAX_AUTHOR_OUTPUT_CHARS + 1),
             prompt: 'A prompt.',
             title: 'Oversized output',
           }),

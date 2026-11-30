@@ -101,7 +101,7 @@ test('import an AI Exporter conversation, confirm it, then replay every Turn', a
   await expect(page.getByText('BASE TWO: reject early.').first()).toBeVisible();
 
   // The Board treats the Conversation by its first Prompt, shows the Turn
-  // count, and previews the first Base output rather than the last.
+  // count, and previews the first author-supplied reply rather than the last.
   await page.goto(`/?q=${encodeURIComponent(title)}`);
   const card = page.locator('main a.card').filter({ hasText: 'First question' });
   await expect(card).toBeVisible();

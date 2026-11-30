@@ -65,8 +65,8 @@ export default async function PrivacyPage() {
             </tr>
             <tr>
               <td>
-                Comparison content: title, Prompt, Categories, Effort, the Base output you
-                upload, and generated Challenger Responses with model, token count,
+                Comparison content: title, Prompt, Categories, Effort, any reply you
+                paste or upload, and generated Responses with model, token count,
                 latency and provider-reported cost
               </td>
               <td>To generate and display the Comparison</td>
@@ -119,10 +119,10 @@ export default async function PrivacyPage() {
             sends nothing externally.
           </li>
           <li>
-            <strong>Model providers.</strong> When a Challenger Response is generated, the
+            <strong>Model providers.</strong> When a Response is generated, the
             Comparison&rsquo;s Prompt and the fixed generation parameters are sent to the
-            configured OpenAI-compatible provider (OpenRouter is the first adapter). The
-            Base output you uploaded is <strong>not</strong> sent to the provider.
+            configured OpenAI-compatible provider (OpenRouter is the first adapter). A
+            reply you supplied yourself is <strong>not</strong> sent to the provider.
           </li>
           <li>
             <strong>Hosting.</strong> The documented production target is AWS: web and
@@ -169,7 +169,7 @@ export default async function PrivacyPage() {
               <td>Unpublished Comparisons (Drafts, generating and ready work)</td>
               <td>
                 Until you delete the Comparison or your account. Deleting the account
-                removes them, their uploaded Base outputs and their generated Responses.
+                removes them, their supplied replies and their generated Responses.
               </td>
             </tr>
             <tr>

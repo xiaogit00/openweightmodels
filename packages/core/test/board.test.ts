@@ -138,18 +138,18 @@ describe.skipIf(!available)('Board listing', () => {
     }
   });
 
-  it('treats a Conversation by its first Turn and first Base output', async () => {
+  it('treats a Conversation by its first Turn and first author-supplied reply', async () => {
     const prefix = `Conversation ${uuidv7().slice(-8)}`;
     const conversation = await publishedFixture(prefix, {
-      challengers: 2,
+      generated: 2,
       turns: [
         {
           prompt: 'Why does a bounded queue keep memory flat?',
-          baseOutput: 'FIRST BASE: the queue bounds memory.',
+          authorOutput: 'FIRST BASE: the queue bounds memory.',
         },
         {
           prompt: 'And how do we apply backpressure?',
-          baseOutput: 'SECOND BASE: reject early.',
+          authorOutput: 'SECOND BASE: reject early.',
         },
       ],
     });
@@ -161,13 +161,13 @@ describe.skipIf(!available)('Board listing', () => {
 
       expect(card.headline).toBe('Why does a bounded queue keep memory flat?');
       expect(card.turnCount).toBe(2);
-      expect(card.baseSnippet).toContain('FIRST BASE');
-      expect(card.baseSnippet).not.toContain('SECOND BASE');
+      expect(card.firstSnippet).toContain('FIRST BASE');
+      expect(card.firstSnippet).not.toContain('SECOND BASE');
       // One entry per Model, not one per Response. Every Model carries its
-      // curated class and Run size, including the extra Challengers.
+      // curated class and Run size, including the extra Models.
       expect(card.models.map((model) => model.slug)).toEqual([
-        conversation.baseModelSlug,
-        ...conversation.challengerSlugs,
+        conversation.authorModelSlug,
+        ...conversation.generatedSlugs,
       ]);
       for (const model of card.models) {
         expect(model).toHaveProperty('weightClass');
@@ -178,7 +178,7 @@ describe.skipIf(!available)('Board listing', () => {
       const published = await getCardById(conversation.comparisonId);
       expect(published?.headline).toBe('Why does a bounded queue keep memory flat?');
       expect(published?.turnCount).toBe(2);
-      expect(published?.baseSnippet).toContain('FIRST BASE');
+      expect(published?.firstSnippet).toContain('FIRST BASE');
       expect(published?.models).toHaveLength(3);
       for (const model of published?.models ?? []) {
         expect(model).toHaveProperty('weightClass');
@@ -233,7 +233,7 @@ describe.skipIf(!available)('Board listing', () => {
           (
             await listComparisons({
               q: prefix,
-              models: [coding.challengerSlugs[0]!],
+              models: [coding.generatedSlugs[0]!],
             })
           ).items,
         ),
@@ -299,7 +299,7 @@ describe.skipIf(!available)('Board listing', () => {
     const before = await getBoardFacets();
     const published = await publishedFixture(prefix, {
       categories: ['Coding'],
-      challengers: 2,
+      generated: 2,
     });
     const draft = await createJobFixture({
       titlePrefix: prefix,
@@ -313,12 +313,12 @@ describe.skipIf(!available)('Board listing', () => {
       const after = await getBoardFacets();
       expect(after.total).toBe(before.total + 1);
       expect(after.categories.coding).toBe((before.categories.coding ?? 0) + 1);
-      expect(after.models[published.baseModelSlug]).toBe(1);
-      for (const slug of published.challengerSlugs) {
+      expect(after.models[published.authorModelSlug]).toBe(1);
+      for (const slug of published.generatedSlugs) {
         expect(after.models[slug]).toBe(1);
       }
-      expect(after.models[draft.challengerSlugs[0]!]).toBeUndefined();
-      expect(after.models[deleted.challengerSlugs[0]!]).toBeUndefined();
+      expect(after.models[draft.generatedSlugs[0]!]).toBeUndefined();
+      expect(after.models[deleted.generatedSlugs[0]!]).toBeUndefined();
     } finally {
       await cleanupAll([published, draft, deleted]);
     }

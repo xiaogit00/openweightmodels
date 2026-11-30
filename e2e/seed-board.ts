@@ -51,8 +51,8 @@ async function main() {
     const turnId = uuidv7();
     const jobId = uuidv7();
     const author = userRows[index % userRows.length]!;
-    const baseModel = modelRows[index % modelRows.length]!;
-    const challengerModel = modelRows[(index + 1) % modelRows.length]!;
+    const authorModel = modelRows[index % modelRows.length]!;
+    const generatedModel = modelRows[(index + 1) % modelRows.length]!;
     const publishedAt = new Date(now - index * 60_000);
     const category = presetRows[index % presetRows.length]!;
     const title = `Board fixture ${String(index + 1).padStart(2, '0')}`;
@@ -63,7 +63,6 @@ async function main() {
       title,
       prompt: `${title}: explain the trade-offs of a bounded queue.`,
       effort: ((index % 3) + 1) as 1 | 2 | 3,
-      baseModelId: baseModel.id,
       status: 'published',
       publishedAt,
       createdAt: publishedAt,
@@ -87,10 +86,10 @@ async function main() {
         id: uuidv7(),
         comparisonId,
         turnId,
-        jobId,
-        modelId: baseModel.id,
-        isBase: true,
-        contentMd: `${title}: the base answer explains the bounded queue and its backpressure.`,
+        modelId: authorModel.id,
+        source: 'author',
+        modelPosition: 0,
+        contentMd: `${title}: the supplied answer explains the bounded queue and its backpressure.`,
         tokens: 42 + index,
         latencyMs: 0,
         status: 'done',
@@ -101,9 +100,10 @@ async function main() {
         comparisonId,
         turnId,
         jobId,
-        modelId: challengerModel.id,
-        isBase: false,
-        contentMd: `${title}: the challenger compares a ring buffer with a channel.`,
+        modelId: generatedModel.id,
+        source: 'platform',
+        modelPosition: 1,
+        contentMd: `${title}: the generated answer compares a ring buffer with a channel.`,
         tokens: 64 + index,
         latencyMs: 900 + index,
         status: 'done',

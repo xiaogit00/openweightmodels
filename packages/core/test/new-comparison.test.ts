@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_MAX_CHALLENGERS,
+  DEFAULT_MAX_MODELS,
   describeSchedule,
   matchModelFromFrontMatter,
   matchVendorModels,
-  resolveMaxChallengers,
-  toggleChallenger,
-  challengerDisabled,
+  modelDisabled,
+  resolveMaxModels,
+  toggleModel,
 } from '../src/domain/new-comparison';
 import { MODEL_REGISTRY } from '../src/model-registry';
 
@@ -18,11 +18,11 @@ const models = [
   { id: 'm-gemma', slug: 'gemma-2-27b', displayName: 'Gemma 2 27B', etaSeconds: 7 },
   { id: 'm-phi', slug: 'phi-4', displayName: 'Phi-4', etaSeconds: 4 },
 ];
-const picked = ['m-qwen', 'm-deepseek', 'm-mistral', 'm-gemma'];
+const picked = ['m-llama', 'm-qwen', 'm-deepseek', 'm-mistral'];
 const valid = {
   hasFile: true,
-  baseModelId: 'm-llama',
-  challengerIds: ['m-qwen'],
+  authorModelId: 'm-llama',
+  modelIds: ['m-llama', 'm-qwen'],
   prompt: 'Write a rate limiter.',
   models,
 };
@@ -87,59 +87,65 @@ describe('matchVendorModels', () => {
   });
 });
 
-describe('challenger selection', () => {
-  it('disables the base model as a challenger', () => {
-    expect(challengerDisabled('m-llama', 'm-llama', [])).toBe(true);
-    expect(toggleChallenger('m-llama', 'm-llama', [])).toEqual([]);
+describe('peer model selection', () => {
+  it('keeps the author-supplied Model in the peer set', () => {
+    expect(modelDisabled('m-llama', 'm-llama', picked)).toBe(true);
+    expect(toggleModel('m-llama', 'm-llama', picked)).toEqual(picked);
   });
 
   it('disables every unselected tile at the configured maximum', () => {
-    expect(challengerDisabled('m-phi', null, picked)).toBe(true);
-    expect(challengerDisabled('m-phi', null, picked.slice(0, 3), 4)).toBe(false);
+    expect(modelDisabled('m-phi', 'm-llama', picked)).toBe(true);
+    expect(modelDisabled('m-gemma', 'm-llama', picked.slice(0, 3), 4)).toBe(false);
   });
 
   it('keeps selected tiles clickable at the maximum so the author can deselect', () => {
-    expect(challengerDisabled('m-qwen', null, picked)).toBe(false);
+    expect(modelDisabled('m-qwen', 'm-llama', picked)).toBe(false);
   });
 
-  it('toggles a challenger on and off without mutating the input', () => {
-    const current = ['m-qwen'];
-    expect(toggleChallenger('m-deepseek', null, current)).toEqual(['m-qwen', 'm-deepseek']);
-    expect(toggleChallenger('m-qwen', null, current)).toEqual([]);
-    expect(current).toEqual(['m-qwen']);
+  it('toggles a Model on and off without mutating the input', () => {
+    const current = ['m-llama', 'm-qwen'];
+    expect(toggleModel('m-deepseek', 'm-llama', current)).toEqual([
+      'm-llama',
+      'm-qwen',
+      'm-deepseek',
+    ]);
+    expect(toggleModel('m-qwen', 'm-llama', current)).toEqual(['m-llama']);
+    expect(current).toEqual(['m-llama', 'm-qwen']);
   });
 
-  it('refuses a challenger above the configured maximum', () => {
-    expect(toggleChallenger('m-phi', null, picked)).toEqual(picked);
-    expect(toggleChallenger('m-phi', null, picked.slice(0, 3), 3)).toEqual(picked.slice(0, 3));
+  it('refuses a Model above the configured maximum', () => {
+    expect(toggleModel('m-phi', 'm-llama', picked)).toEqual(picked);
+    expect(toggleModel('m-phi', 'm-llama', picked.slice(0, 3), 3)).toEqual(
+      picked.slice(0, 3),
+    );
   });
 
   it('honours an operator-configured maximum', () => {
-    expect(DEFAULT_MAX_CHALLENGERS).toBe(4);
-    expect(resolveMaxChallengers('3')).toBe(3);
-    expect(resolveMaxChallengers(undefined)).toBe(DEFAULT_MAX_CHALLENGERS);
-    expect(resolveMaxChallengers('nonsense')).toBe(DEFAULT_MAX_CHALLENGERS);
-    expect(resolveMaxChallengers('0')).toBe(DEFAULT_MAX_CHALLENGERS);
+    expect(DEFAULT_MAX_MODELS).toBe(4);
+    expect(resolveMaxModels('3')).toBe(3);
+    expect(resolveMaxModels(undefined)).toBe(DEFAULT_MAX_MODELS);
+    expect(resolveMaxModels('nonsense')).toBe(DEFAULT_MAX_MODELS);
+    expect(resolveMaxModels('0')).toBe(DEFAULT_MAX_MODELS);
   });
 });
 
 describe('describeSchedule', () => {
   it('explains that a file is missing', () => {
     expect(
-      describeSchedule({ ...valid, hasFile: false, baseModelId: null, challengerIds: [] }),
-    ).toMatchObject({ ready: false, hint: 'Upload a base output to continue' });
+      describeSchedule({ ...valid, hasFile: false, authorModelId: null, modelIds: [] }),
+    ).toMatchObject({ ready: false, hint: 'Upload a conversation to continue' });
   });
 
-  it('asks for the base model once a file is loaded', () => {
+  it('asks for the author-supplied model once a file is loaded', () => {
     expect(
-      describeSchedule({ ...valid, baseModelId: null, challengerIds: [] }),
-    ).toMatchObject({ ready: false, hint: 'Pick the model that generated it' });
+      describeSchedule({ ...valid, authorModelId: null, modelIds: [] }),
+    ).toMatchObject({ ready: false, hint: 'Pick the model that wrote it' });
   });
 
-  it('asks for at least one challenger once the base model is chosen', () => {
-    expect(describeSchedule({ ...valid, challengerIds: [] })).toMatchObject({
+  it('asks for at least two Models once the author model is chosen', () => {
+    expect(describeSchedule({ ...valid, modelIds: ['m-llama'] })).toMatchObject({
       ready: false,
-      hint: 'Choose at least one model to compare',
+      hint: 'Choose at least two models to compare',
     });
   });
 
@@ -157,11 +163,11 @@ describe('describeSchedule', () => {
     });
   });
 
-  it('estimates the number of calls and the slowest ETA', () => {
+  it('estimates the number of generated calls and the slowest ETA', () => {
     expect(
       describeSchedule({
         ...valid,
-        challengerIds: ['m-qwen', 'm-deepseek'],
+        modelIds: ['m-llama', 'm-qwen', 'm-deepseek'],
       }),
     ).toEqual({ ready: true, hint: '2 hosted API calls · ~9s' });
   });
@@ -170,41 +176,41 @@ describe('describeSchedule', () => {
     expect(
       describeSchedule({
         ...valid,
-        challengerIds: ['m-qwen', 'm-deepseek'],
+        modelIds: ['m-llama', 'm-qwen', 'm-deepseek'],
         turnCount: 3,
       }),
     ).toEqual({ ready: true, hint: '6 hosted API calls · ~9s' });
   });
 
-  it('asks for a pasted base output on the write tab instead of a file', () => {
+  it('asks for a pasted reply on the write tab instead of a file', () => {
     expect(
       describeSchedule({
         ...valid,
-        baseSource: 'write',
+        authorSource: 'write',
         hasFile: false,
-        hasBaseOutput: false,
+        hasAuthorOutput: false,
       }),
-    ).toMatchObject({ ready: false, hint: 'Paste the base output to continue' });
+    ).toMatchObject({ ready: false, hint: 'Paste the reply to continue' });
   });
 
-  it('schedules a written prompt once the reply, base model and challenger are present', () => {
+  it('schedules a written prompt once the reply, author model and peer are present', () => {
     expect(
       describeSchedule({
         ...valid,
-        baseSource: 'write',
+        authorSource: 'write',
         hasFile: false,
-        hasBaseOutput: true,
+        hasAuthorOutput: true,
       }),
-    ).toEqual({ ready: true, hint: '1 hosted API call · ~6s' });
+    ).toEqual({ ready: true, hint: '1 hosted API call · ~8s' });
   });
 
   it('still requires a prompt on the write tab', () => {
     expect(
       describeSchedule({
         ...valid,
-        baseSource: 'write',
+        authorSource: 'write',
         hasFile: false,
-        hasBaseOutput: true,
+        hasAuthorOutput: true,
         prompt: '  ',
       }),
     ).toMatchObject({ ready: false, hint: 'Add a prompt to schedule' });

@@ -64,7 +64,7 @@ test.describe('keyboard operation', () => {
     const comparison = await annotatedComparison(page);
     await page.goto(`/comparisons/${comparison.id}?annotations=1`);
 
-    // Select the opening words of a challenger response with a Shift+Arrow
+    // Select the opening words of a generated Model response with a Shift+Arrow
     // selection, then release Shift. Caret browsing does this for real. Retry
     // until hydration has attached the selection handler; a cold Next compile
     // can finish after `load`.
@@ -288,16 +288,16 @@ test.describe('keyboard operation', () => {
     await page.getByRole('textbox', { name: 'Prompt' }).focus();
     await page.keyboard.type('Explain backpressure with one queue example.');
     await page
-      .getByRole('textbox', { name: 'Base output', exact: true })
+      .getByRole('textbox', { name: 'Your reply', exact: true })
       .focus();
     await page.keyboard.type('A bounded queue makes producers wait.');
 
-    const challenger = page
+    const generatedModel = page
       .locator('[data-model-section="light"] button')
       .filter({ hasText: 'Qwen3.8 27B' });
-    await challenger.focus();
+    await generatedModel.focus();
     await page.keyboard.press('Enter');
-    await expect(challenger).toHaveAttribute('aria-pressed', 'true');
+    await expect(generatedModel).toHaveAttribute('aria-pressed', 'true');
 
     const coding = page.getByRole('button', { name: 'Coding', exact: true });
     await coding.focus();

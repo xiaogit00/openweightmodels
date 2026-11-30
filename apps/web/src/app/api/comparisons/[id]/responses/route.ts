@@ -1,5 +1,5 @@
 import {
-  addModelToComparison,
+  addModel,
   getComparisonForViewer,
   requireOwnedComparison,
 } from '@owm/core';
@@ -41,7 +41,7 @@ export async function POST(
     await enforceRunLimit(user.id);
     const { id } = await params;
     const body = responseCreateSchema.parse(await readJson(request));
-    const result = await addModelToComparison(id, body.modelId, user.id);
+    const result = await addModel(id, body.modelId, user.id);
     return json(result, { status: 201 });
   } catch (error) {
     return apiError(error);

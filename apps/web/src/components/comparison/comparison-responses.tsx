@@ -21,7 +21,7 @@ export type ComparisonResponsesProps = {
   turns: TurnInfo[];
   multiTurn: boolean;
   responseList: ComparisonResponseView[];
-  baseModel: ComparisonPageData['baseModel'];
+  leftModel: ComparisonResponseView['model'] | null;
   annOn: boolean;
   kind: string;
   annotations: AnnotationView[];
@@ -70,7 +70,7 @@ export function copyResponseText(response: ComparisonResponseView): string {
 }
 
 type CellProps = {
-  side: 'base' | 'active';
+  side: 'left' | 'right';
   turn: TurnInfo;
   index: number;
   multiTurn: boolean;
@@ -125,7 +125,7 @@ function ResponseCell({
       className={cn(
         'flex min-w-0 flex-col gap-5 border-x border-neutral-700 bg-bg px-6 pb-3 pt-6',
         index > 0 && 'border-t border-t-neutral-800',
-        side === 'active' &&
+        side === 'right' &&
           'max-[800px]:border-t max-[800px]:border-t-neutral-800',
       )}
     >
@@ -140,7 +140,7 @@ function ResponseCell({
       <div
         className={cn(
           'max-w-[85%] self-end whitespace-pre-wrap break-words rounded-[var(--r-bubble)] bg-neutral-800 px-4 py-3 text-[14.5px] leading-[1.55] text-neutral-100 [text-wrap:pretty]',
-          side === 'active' && 'max-[800px]:hidden',
+          side === 'right' && 'max-[800px]:hidden',
         )}
       >
         {turn.prompt}
@@ -152,14 +152,9 @@ function ResponseCell({
             avatarUrl={avatarUrl}
             monogram={monogram}
             size={24}
-            tone={side === 'base' ? 'base' : 'neutral'}
+            tone={side === 'left' ? 'base' : 'neutral'}
           />
           <span className="text-[13px] font-medium text-neutral-300">{name}</span>
-          {side === 'base' && (
-            <span className="rounded-[var(--r)] border border-accent-700 px-1.5 py-0.5 text-[10.5px] font-semibold leading-none tracking-[0.08em] text-accent-200 min-[800px]:hidden">
-              BASE
-            </span>
-          )}
         </div>
 
         {done && response ? (
@@ -189,13 +184,13 @@ function ResponseCell({
               </button>
             </div>
           </>
-        ) : pending && response && side === 'active' ? (
+        ) : pending && response && side === 'right' ? (
           <GeneratingState response={response} />
         ) : (
           <div className="flex flex-col gap-2.5">
             <TurnStateLine
               response={response}
-              stoppedAtTurn={side === 'active' ? activeStoppedAt : null}
+              stoppedAtTurn={side === 'right' ? activeStoppedAt : null}
               turnNumber={turn.position + 1}
               turnCount={turnCount}
             />
@@ -252,14 +247,14 @@ function ResponseCell({
 /**
  * Two continuous response cards. The header row sticks under the site header;
  * each Turn is one row so both columns start at the same height. Below 800px
- * the columns stack in Prompt → Base → Challenger order and the headers stop
+ * the columns stack in Prompt → left → right order and the headers stop
  * sticking.
  */
 export function ComparisonResponses({
   turns,
   multiTurn,
   responseList,
-  baseModel,
+  leftModel,
   annOn,
   kind,
   annotations,
@@ -274,26 +269,24 @@ export function ComparisonResponses({
   onCopyResponse,
   picker,
 }: ComparisonResponsesProps) {
-  const baseResponse = responseList.find((response) => response.isBase) ?? null;
-  const baseName = baseResponse?.model.name ?? baseModel.name;
-  const baseMeta = turnMeta(baseResponse);
+  const leftResponse =
+    responseList.find((response) => response.model.slug === leftModel?.slug) ?? null;
+  const leftName = leftResponse?.model.name ?? leftModel?.name ?? 'Model';
+  const leftMeta = turnMeta(leftResponse);
 
   return (
     <div>
       <div className="z-10 grid grid-cols-1 gap-x-4 min-[800px]:sticky min-[800px]:top-[53px] min-[800px]:grid-cols-2">
         <div className="relative z-[14] hidden h-12 min-w-0 items-center gap-2.5 rounded-t-lg border border-neutral-700 bg-surface px-[18px] min-[800px]:flex">
-          <span className="flex-none rounded-[var(--r)] border border-accent-700 px-1.5 py-1 text-[10.5px] font-semibold leading-none tracking-[0.08em] text-accent-200">
-            BASE
-          </span>
-          <span className="min-w-0 truncate text-[14.5px] font-medium">{baseName}</span>
+          <span className="min-w-0 truncate text-[14.5px] font-medium">{leftName}</span>
           <ComparisonWeightClassChip
-            weightClass={baseModel.weightClass}
-            runSizeGb={baseModel.runSizeGb}
+            weightClass={leftModel?.weightClass ?? null}
+            runSizeGb={leftModel?.runSizeGb ?? null}
           />
           <div className="flex-1" />
-          {baseMeta && (
+          {leftMeta && (
             <span className="whitespace-nowrap text-[12px] text-neutral-400">
-              {baseMeta}
+              {leftMeta}
             </span>
           )}
         </div>
@@ -302,13 +295,16 @@ export function ComparisonResponses({
 
       <div className="grid grid-cols-1 gap-x-4 min-[800px]:grid-cols-2">
         {turns.map((turn, index) => {
-          const turnBase = responseList.find(
-            (response) => response.isBase && response.turn.position === turn.position,
-          );
+          const turnLeft = leftModel
+            ? responseList.find(
+                (response) =>
+                  response.model.slug === leftModel.slug &&
+                  response.turn.position === turn.position,
+              )
+            : null;
           const turnActive = picker.active
             ? responseList.find(
                 (response) =>
-                  !response.isBase &&
                   response.model.slug === picker.active?.model.slug &&
                   response.turn.position === turn.position,
               )
@@ -322,15 +318,15 @@ export function ComparisonResponses({
               className="col-span-1 grid min-w-0 grid-cols-1 gap-x-4 min-[800px]:col-span-2 min-[800px]:grid-cols-2"
             >
               <ResponseCell
-                side="base"
+                side="left"
                 turn={turn}
                 index={index}
                 multiTurn={multiTurn}
-                response={turnBase}
+                response={turnLeft}
                 fallback={{
-                  name: baseName,
-                  monogram: baseModel.monogram,
-                  avatarUrl: baseModel.avatarUrl,
+                  name: leftName,
+                  monogram: leftModel?.monogram ?? '–',
+                  avatarUrl: leftModel?.avatarUrl ?? null,
                 }}
                 annOn={annOn}
                 kind={kind}
@@ -347,13 +343,13 @@ export function ComparisonResponses({
                 onCopyResponse={onCopyResponse}
               />
               <ResponseCell
-                side="active"
+                side="right"
                 turn={turn}
                 index={index}
                 multiTurn={multiTurn}
                 response={turnActive}
                 fallback={{
-                  name: picker.active?.model.name ?? 'Challenger',
+                  name: picker.active?.model.name ?? 'Model',
                   monogram: picker.active?.model.monogram ?? '--',
                   avatarUrl: picker.active?.model.avatarUrl ?? null,
                 }}

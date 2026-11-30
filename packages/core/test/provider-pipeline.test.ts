@@ -62,7 +62,7 @@ describe.skipIf(!available)('real provider through the Job pipeline', () => {
     process.env.OPENROUTER_API_KEY = 'test-key';
 
     const fixture = await createJobFixture({
-      challengers: 2,
+      generated: 2,
       provider: 'openrouter',
       apiBase: providerServer.baseUrl,
       apiModelId: 'vendor/model-under-test',
@@ -90,7 +90,7 @@ describe.skipIf(!available)('real provider through the Job pipeline', () => {
       }
 
       const view = await getComparisonForViewer(fixture.comparisonId, fixture.userId);
-      const challengers = view!.responses.filter(({ response }) => !response.isBase);
+      const challengers = view!.responses.filter(({ response }) => response.source === 'platform');
       expect(challengers).toHaveLength(2);
       for (const { response } of challengers) {
         expect(response.contentMd).toBe('Streamed answer');
@@ -147,7 +147,7 @@ describe.skipIf(!available)('real provider through the Job pipeline', () => {
     process.env.OPENROUTER_API_KEY = 'test-key';
 
     const fixture = await createJobFixture({
-      challengers: 1,
+      generated: 1,
       provider: 'openrouter',
       apiBase: providerServer.baseUrl,
     });
@@ -201,7 +201,7 @@ describe.skipIf(!available)('real provider through the Job pipeline', () => {
     process.env.OPENROUTER_API_KEY = 'test-key';
 
     const fixture = await createJobFixture({
-      challengers: 1,
+      generated: 1,
       provider: 'openrouter',
       apiBase: providerServer.baseUrl,
     });

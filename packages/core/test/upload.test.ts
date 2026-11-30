@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_PROMPT_CHARS,
-  MAX_BASE_OUTPUT_CHARS,
+  MAX_AUTHOR_OUTPUT_CHARS,
   MAX_TITLE_CHARS,
   MAX_UPLOAD_BYTES,
   UploadValidationError,
@@ -9,7 +9,7 @@ import {
   estimateTokens,
   parseMarkdownUpload,
   summariseMarkdown,
-  validateBaseOutput,
+  validateAuthorOutput,
   validateFileName,
   validateFileSize,
   validatePrompt,
@@ -224,15 +224,15 @@ describe('prompt and title validation', () => {
   });
 
   it('accepts a pasted Base output and trims its edges', () => {
-    expect(validateBaseOutput('\n  A pasted answer.  \n')).toBe('A pasted answer.');
+    expect(validateAuthorOutput('\n  A pasted answer.  \n')).toBe('A pasted answer.');
   });
 
   it('rejects a blank, oversized or binary pasted Base output', () => {
-    expect(errorCode(() => validateBaseOutput('  \n '))).toBe('empty_body');
-    expect(errorCode(() => validateBaseOutput('x'.repeat(MAX_BASE_OUTPUT_CHARS + 1)))).toBe(
+    expect(errorCode(() => validateAuthorOutput('  \n '))).toBe('empty_body');
+    expect(errorCode(() => validateAuthorOutput('x'.repeat(MAX_AUTHOR_OUTPUT_CHARS + 1)))).toBe(
       'output_too_long',
     );
-    expect(errorCode(() => validateBaseOutput('answer\u0000rest'))).toBe('invalid_text');
+    expect(errorCode(() => validateAuthorOutput('answer\u0000rest'))).toBe('invalid_text');
   });
 });
 

@@ -37,7 +37,7 @@ export type AdminModel = {
   provider: string;
   etaSeconds: number;
   enabled: boolean;
-  /** Responses that reference it, including uploaded Base outputs. */
+  /** Responses that reference it, including author-supplied responses. */
   responseCount: number;
 };
 

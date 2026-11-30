@@ -12,7 +12,7 @@ Status: decisions accepted unless marked **OPEN** or **DEFERRED**.
 |---|---|---|
 | 1 | **Production-intended**, not a mock-only portfolio piece | Real Postgres, queue, auth path, AWS target and moderation gates are in scope. Mock generation is only a development default. |
 | 2 | **Vertical slice first**: create → job → comparison → publish → board | Forces the API, job pipeline and visibility rules to be correct before breadth. |
-| 3 | **Comparison is a user-authored post**, not a canonical prompt page | Upload flow, author-only drafts and Publish all assume one owner and one `base_model_id`. Duplicate Prompts are allowed. |
+| 3 | **Comparison is a user-authored post**, not a canonical prompt page | Upload flow, author-only drafts and Publish all assume one owner. Duplicate Prompts are allowed. Superseded in part by ADR 0015: the Base role is retired, and every Model is a peer. |
 | 4 | **Public read, authenticated write** | Sharing links and the public Board are the product; creating, annotating, commenting and voting require an account. |
 | 5 | **Email magic link**, not GitHub OAuth | Do not require a developer account. Better Auth + SES + Mailpit (ADR 0005). |
 | 6 | **Annotations are in Milestone 1** | They are the product's differentiator; a first demo without them is a generic LLM playground. If the first demo is internal-only, this can move to M2. |
@@ -43,12 +43,12 @@ Status: decisions accepted unless marked **OPEN** or **DEFERRED**.
 
 | # | Decision | Rationale |
 |---|---|---|
-| 13 | **Prompt and Base output freeze** after scheduling | Every Challenger answered the frozen Prompt. Editing it would create Responses to different questions. |
+| 13 | **Prompt and author-supplied replies freeze** after scheduling | Every generated Model answered the frozen Prompt. Editing it would create Responses to different questions. |
 | 14 | Title, Categories and Effort remain editable by the Author | Metadata can be corrected without invalidating generations. |
-| 15 | Publish requires **at least one Done Challenger** | A base-only Comparison defeats the product. |
+| 15 | Publish requires **at least two finished Responses across either source** | A single-answer Comparison has nothing to compare. |
 | 16 | Authors can **unpublish** (back to `ready`) and **soft-delete** | Production content needs an author-controlled exit. |
-| 17 | Adding a Challenger to a published Comparison **auto-publishes on completion** | The author already reviewed the Comparison; a second review per model is friction. |
-| 18 | Max **4 Challengers per Comparison**; at 4 selected every tile is disabled and the counter reads “4 of 4” | Matches creation UX and bounds spend. Add-model cannot exceed it. |
+| 17 | Adding a Model to a published Comparison **auto-publishes on completion** | The author already reviewed the Comparison; a second review per model is friction. |
+| 18 | Max **4 Models per Comparison in total**, counting the author-supplied Model; at 4 selected every tile is disabled and the counter reads “4 of 4” | Matches creation UX and bounds spend. Add-model cannot exceed it. |
 | 19 | Pending and failed added-model tabs are **author-only** until the Replay's first Turn is done; a multi-Turn Replay then streams into the published Comparison with a “Replay in progress” marker | The public must never see a model before it has any answer, or a failed provider call presented as a finished tab. Once a Replay has a done Turn, hiding the rest would misrepresent the transcript. |
 | 20 | A failed Run blocks `ready` until retried, skipped, or auto-skipped after **24h** | Prevents permanent orphan drafts without discarding successful Runs. |
 | 21 | **One-level Discussion replies**; reply-to-reply re-parents to the top-level comment; `about_model_id` is inherited | Matches the design; avoids unbounded trees. |
@@ -58,7 +58,7 @@ Status: decisions accepted unless marked **OPEN** or **DEFERRED**.
 | 25 | **No self-voting** on own comments or Annotations | A vote count that includes the author by default is weaker evidence. |
 | 26 | Model filter labels use **full display names** | `name.split(' ')[0]` collapses "Qwen2.5 72B" and "Qwen2.5 Coder" into identical chips. |
 
-**Rejected**: editable Prompt; add-model requiring a second review; unlimited Challengers; public pending tabs before a model has any finished Turn; leaving failed Jobs stuck forever; unlimited reply nesting; newest-first Discussion; Reddit-style self-upvotes; first-word model labels.
+**Rejected**: editable Prompt; add-model requiring a second review; unlimited Models; public pending tabs before a model has any finished Turn; leaving failed Jobs stuck forever; unlimited reply nesting; newest-first Discussion; Reddit-style self-upvotes; first-word model labels.
 
 ---
 
@@ -75,9 +75,9 @@ Status: decisions accepted unless marked **OPEN** or **DEFERRED**.
 | 33 | Keep `comparisons.comment_count` / `annotation_count`, updated transactionally | Board Top sort and cards read them constantly. |
 | 34 | Provider-agnostic **OpenAI-compatible adapter**; `MockProvider` default; OpenRouter first | One interface, no lock-in, testable without spend. |
 | 35 | Provider secrets live in env/Secrets Manager, never in `models` | `api_base` and `api_model_id` are configuration, not credentials. |
-| 36 | Identical generation params across Challengers: temperature 0.7, max_tokens 16384, 300s timeout | Fair comparisons. The cap covers reasoning tokens, which can otherwise consume the whole budget before visible text. |
+| 36 | Identical generation params across Models: temperature 0.7, max_tokens 16384, 300s timeout | Fair comparisons. The cap covers reasoning tokens, which can otherwise consume the whole budget before visible text. |
 | 37 | **Cost tracking**: `responses.cost_usd`, nullable | Production spend must be observable even without billing. |
-| 38 | Quotas: 10 Jobs/hour, 50 Runs/day, 4 concurrent provider calls, 4 Challengers | Bounds abuse and spend; env-configurable. |
+| 38 | Quotas: 10 Jobs/hour, 50 Runs/day, 4 concurrent provider calls, 4 Models | Bounds abuse and spend; env-configurable. |
 | 39 | Auto-skip jobs are **attempt-scoped**, and `queued → calling` is an atomic claim | A retry gets a fresh 24h window; a duplicate delivery cannot call the provider twice. |
 | 40 | `job.ready` is unique per Author per Job via a partial unique index | Concurrent finalisation must not create duplicate notifications. |
 | 39 | Duplicate model runs in one Comparison are rejected by a unique index | Prevents accidental double spend and ambiguous tabs. |
@@ -211,14 +211,14 @@ Status: decisions accepted unless marked **OPEN** or **DEFERRED**.
 
 ## 11. Edge cases that must stay true
 
-1. **All Challengers skipped**: Comparison becomes `ready`, ready banner appears, Publish is disabled with an explanation. It never reaches the Board.
+1. **All generated Models skipped**: Comparison becomes `ready`, ready banner appears, Publish is disabled with an explanation. It never reaches the Board.
 2. **A failed Run** blocks `ready`; the author must Retry or Skip, or wait for the 24h auto-skip.
 3. **Retry** increments `attempt` on the same Response row; it does not create a new tab or a duplicate model row.
 4. **Skip while streaming** is not allowed in v1; only `failed` or `queued` Runs can be skipped.
 5. **Add-model on a `ready` draft** sets the Comparison back to `generating`; on a `published` Comparison it stays `published`.
 6. **Add-model on a published Comparison** shows the pending tab to the author only until its first Turn is done; from then on the Replay streams into the published Comparison, and finishes publishing per Turn atomically.
-7. **A fifth Challenger** is rejected (`409 too_many_challengers`).
-8. **A model already present** is rejected (`409 model_exists`); the Base model cannot be a Challenger. A skipped (dismissed) failed add frees its Challenger slot, but its model remains used and cannot be added again.
+7. **A fifth Model** is rejected (`409 too_many_models`).
+8. **A model already present** is rejected (`409 model_exists`). A skipped (dismissed) failed add frees its Model slot, but its model remains used and cannot be added again.
 9. **Unpublish** clears `published_at`, returns to `ready`, keeps comments/Annotations, and removes it from the Board stream.
 10. **Soft-deleted Comparison** is hidden from everyone, including the Author, until an admin surface exists.
 11. **Draft access** by a non-author is `404`, not `403`.
@@ -239,8 +239,8 @@ Status: decisions accepted unless marked **OPEN** or **DEFERRED**.
 26. **Provider timeout** is 300s; the error is stored and surfaced as "API timeout".
 27. **Mock failures** are opt-in via `MOCK_FAIL_ONCE=true` and optional `MOCK_FAIL_MODEL`.
 28. **Upload failures** are `400` with a specific code: unsupported type, too large, empty, binary, invalid UTF-8, invalid front matter, empty body, prompt/title limits.
-29. **Front-matter `model:`** is matched to a registry slug or display name to preselect the Base model. Unknown values are ignored with a prompt to choose.
-30. **Base output metadata** is uploaded, so token/latency values are synthetic or blank; the UI must not imply they were measured.
+29. **Front-matter `model:`** is matched to a registry slug or display name to preselect the author-supplied Model. Unknown values are ignored with a prompt to choose.
+30. **Author-supplied reply metadata** comes from the upload, so token/latency values are synthetic or blank; the UI must not imply they were measured.
 31. **Cost** is stored when the provider reports it; there is no cost display in v1.
 32. **Job notifications** are in-app only; the bell UI is not designed yet.
 33. **Email sandbox**: until SES production access, only verified addresses receive magic links.
@@ -339,11 +339,11 @@ Not M1 work, but required before public exposure:
 **M1 — vertical slice (in progress). Acceptance criteria**
 
 1. Local services start; migrations and dev seed run.
-2. The seeded user uploads a `.md` with front matter, picks a Base model and 1–4 Challengers, sets title/categories/effort, and schedules.
+2. The seeded user uploads a `.md` with front matter, picks an author-supplied Model and 1–3 generated peers, sets title/categories/effort, and schedules.
 3. The mock provider streams; the Job page shows stages and per-Run status over SSE.
 4. A forced failure supports Retry and Skip; the 24h auto-skip is unit-testable.
-5. When all Runs are Done/Skipped the ready banner appears; Publish is disabled if zero Challengers are Done.
-6. Publish places the card on the Board via SSE; opening it shows the Base pane and Challenger tabs.
+5. When all Runs are Done/Skipped the ready banner appears; Publish is disabled if fewer than two Responses are Done.
+6. Publish places the card on the Board via SSE; opening it shows the first and selected Model panes.
 7. A non-author gets `404` for the draft and `200` after publish.
 8. Annotations can be created from a selection, show a thread, accept replies and votes; overlaps return `409`.
 9. Discussion posts, one-level replies, votes and filters work.

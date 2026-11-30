@@ -55,9 +55,15 @@ export type JobView = {
     status: ComparisonStatus;
   };
   authorHandle: string;
-  baseModel: { name: string; monogram: string; avatarUrl: string | null } | null;
-  baseSnippet: string;
-  challengerSnippet: string;
+  authorModel: {
+    name: string;
+    monogram: string;
+    avatarUrl: string | null;
+    modelPosition: number;
+  } | null;
+  authorTurnCount: number;
+  firstSnippet: string;
+  secondSnippet: string;
   runs: JobRunState[];
 };
 
@@ -228,7 +234,7 @@ export function JobSummary({ view }: { view: JobView }) {
                 progress: 100,
               };
         }
-        // Skip stops the Replay: later Turns of this Challenger are skipped too.
+        // Skip stops the Replay: later Turns of this Model are skipped too.
         if (
           action === 'skip' &&
           item.modelId === run.modelId &&
@@ -278,9 +284,25 @@ export function JobSummary({ view }: { view: JobView }) {
   };
 
   const replays = groupReplays(runs);
-  // A stopped Replay still produced the Turns it answered, so it counts towards
-  // the at-least-one-done-Challenger rule for Publish.
-  const doneCount = replays.filter((replay) =>
+  // The card previews the first two Models in Model order. The author-supplied
+  // Model may sit anywhere in that order, so sort by model_position rather than
+  // assuming it is first.
+  const previewModels = [
+    ...(view.authorModel ? [view.authorModel] : []),
+    ...replays.map((replay) => ({
+      name: replay.modelName,
+      monogram: replay.monogram,
+      avatarUrl: replay.avatarUrl,
+      modelPosition: replay.modelPosition,
+    })),
+  ].sort((left, right) => left.modelPosition - right.modelPosition);
+  const previewFirst = previewModels[0] ?? null;
+  const previewOthers = previewModels.slice(1);
+  // The settled banner counts generated Responses; Publish needs two finished
+  // Responses in total, and author-supplied Turns count too.
+  const generatedCount = runs.filter((run) => run.status === 'done').length;
+  const finishedResponses = view.authorTurnCount + generatedCount;
+  const doneModels = replays.filter((replay) =>
     replay.runs.some((run) => run.status === 'done'),
   ).length;
   const activeReplayCount = replays.filter((replay) => replay.status !== 'stopped').length;
@@ -381,21 +403,25 @@ export function JobSummary({ view }: { view: JobView }) {
           </div>
 
           <section
-            aria-label="Replays"
+            aria-label="Models"
             className="overflow-hidden rounded-lg border border-neutral-700 bg-bg"
           >
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-neutral-800 px-5 py-4">
-              <span className="rounded-xs border border-accent-700 px-1.5 py-0.5 text-[10.5px] font-semibold uppercase leading-[1.4] tracking-[0.08em] text-accent-200">
-                Base
-              </span>
-              <span className="min-w-0 truncate text-[13.5px] font-medium text-text">
-                {view.baseModel?.name ?? 'Base model'}
-              </span>
-              <span className="ml-auto flex flex-none items-center gap-1.5 text-[12.5px] font-normal text-neutral-400">
-                <CheckCircle size={14} className="flex-none text-neutral-500" />
-                Uploaded
-              </span>
-            </div>
+            {view.authorModel && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-neutral-800 px-5 py-4">
+                <ModelIcon
+                  avatarUrl={view.authorModel.avatarUrl}
+                  monogram={view.authorModel.monogram}
+                  size={22}
+                />
+                <span className="min-w-0 truncate text-[13.5px] font-medium text-text">
+                  {view.authorModel.name}
+                </span>
+                <span className="ml-auto flex flex-none items-center gap-1.5 text-[12.5px] font-normal text-neutral-400">
+                  <CheckCircle size={14} className="flex-none text-neutral-500" />
+                  Supplied
+                </span>
+              </div>
+            )}
 
             {replays.map((replay) => {
               const display = replayPresentation(replay);
@@ -496,7 +522,7 @@ export function JobSummary({ view }: { view: JobView }) {
                     {published ? 'Your comparison is on the board' : 'Your comparison is ready'}
                   </span>
                   <span className="text-[13px] font-normal leading-[1.55] text-neutral-300">
-                    {doneCount} {doneCount === 1 ? 'challenger' : 'challengers'} generated.
+                    {doneModels} {doneModels === 1 ? 'response' : 'responses'} generated.
                     {published
                       ? ' It is live for everyone to read, annotate and discuss.'
                       : ' Review it, or publish straight to the live board.'}
@@ -513,11 +539,11 @@ export function JobSummary({ view }: { view: JobView }) {
                     <button
                       type="button"
                       onClick={() => void publish()}
-                      disabled={doneCount < 1 || publishing}
+                      disabled={finishedResponses < 2 || publishing}
                       className="btn-primary h-8 whitespace-nowrap"
                       title={
-                        doneCount < 1
-                          ? 'Publish needs at least one finished response.'
+                        finishedResponses < 2
+                          ? 'Publish needs at least two finished responses.'
                           : undefined
                       }
                     >
@@ -527,9 +553,9 @@ export function JobSummary({ view }: { view: JobView }) {
                   )}
                 </div>
               </div>
-              {!published && doneCount < 1 && (
+              {!published && finishedResponses < 2 && (
                 <span className="text-[12px] font-normal text-neutral-400 sm:pl-[34px]">
-                  Publish is unavailable until at least one challenger finishes generating.
+                  Publish is unavailable until at least two responses have finished.
                 </span>
               )}
               {publishError && (
@@ -547,21 +573,17 @@ export function JobSummary({ view }: { view: JobView }) {
         </div>
 
         <ComparisonPreview
-          base={view.baseModel}
-          challengers={replays.map((replay) => ({
-            name: replay.modelName,
-            monogram: replay.monogram,
-            avatarUrl: replay.avatarUrl,
-          }))}
+          first={previewFirst}
+          others={previewOthers}
           title={view.comparison.title}
           categories={view.comparison.categories}
           effort={view.comparison.effort}
-          baseSnippet={view.baseSnippet}
-          challengerSnippet={settled ? view.challengerSnippet : 'Generating…'}
+          firstSnippet={view.firstSnippet}
+          secondSnippet={settled ? view.secondSnippet : 'Generating…'}
           status={
             settled
               ? { label: 'Ready', tone: 'ready' }
-              : { label: `Generating ${doneCount}/${activeReplayCount}`, tone: 'generating' }
+              : { label: `Generating ${doneModels}/${activeReplayCount}`, tone: 'generating' }
           }
           handle={view.authorHandle}
           note={

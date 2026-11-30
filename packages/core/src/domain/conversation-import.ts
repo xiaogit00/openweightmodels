@@ -292,7 +292,7 @@ function importExporter(lines: readonly string[], fileName: string): Conversatio
       });
     }
 
-    turns.push({ prompt: pendingPrompt, baseOutput: body });
+    turns.push({ prompt: pendingPrompt, authorOutput: body });
     vendors.push(section.vendor);
     pendingPrompt = null;
     pendingPromptParts = 0;
@@ -323,7 +323,7 @@ function importExporter(lines: readonly string[], fileName: string): Conversatio
 
   const validated = validateTurnScript(turns);
   const last = validated[validated.length - 1]!;
-  if (looksTruncated(last.baseOutput)) {
+  if (looksTruncated(last.authorOutput)) {
     warnings.push({
       code: 'truncated_final_reply',
       message: `The final reply looks cut off, so Turn ${validated.length} may end mid-thought. You can still schedule it.`,
@@ -351,7 +351,7 @@ function importLegacy(
   const parsed = parseMarkdownUpload(text, fileName);
   return {
     format,
-    turns: [{ prompt: parsed.prompt ?? '', baseOutput: parsed.body }],
+    turns: [{ prompt: parsed.prompt ?? '', authorOutput: parsed.body }],
     vendor: null,
     vendors: [null],
     prompt: parsed.prompt,
@@ -401,7 +401,7 @@ export function estimateConversationInputTokens(
 
 export function estimateConversationCalls(
   turnCount: number,
-  challengerCount: number,
+  generatedCount: number,
 ) {
-  return Math.max(0, turnCount) * Math.max(0, challengerCount);
+  return Math.max(0, turnCount) * Math.max(0, generatedCount);
 }

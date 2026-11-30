@@ -67,7 +67,7 @@ Repeat monograms are allowed.
   family, slug and class label. Search applies within the active tab, and every
   tab count follows the query so a reader can see where matches live.
 - **Long menus scroll.** The Add model popover has its own search field and a
-  capped, scrollable list; Base and existing Challengers remain excluded.
+  capped, scrollable list; Base and existing Models remain excluded.
 
 ## Disabling versus removing
 

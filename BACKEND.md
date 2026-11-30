@@ -2,7 +2,7 @@
 
 Status: **accepted implementation contract**, with one rework in progress (below). This file supersedes `design_handoff_openweightmodels/BACKEND.md` wherever the two disagree. The design handoff remains the visual source of truth.
 
-> **Rework in progress: multi-turn Conversations.** The target is a Comparison of one Conversation's Turns (ADR 0008), AI Exporter markdown as the canonical Base output format (ADR 0009), and frontier models as first-class registry entries (ADR 0010). The settled design is `.scratch/openweightmodels/spec.md`; tickets 18–25 carry the work. Ticket 20 made creation, the Replay lifecycle and the Job/Comparison reads Turn-aware; ticket 21 added the AI Exporter importer and its confirmation step; ticket 22 added the transcript reader; ticket 23 made the Board treat a Comparison by its first Prompt; ticket 24 replays every Turn when a Challenger is added to a published Conversation; ticket 25 added the exporter guidance, real sample download, export guide and specific refusal copy.
+> **Rework in progress: multi-turn Conversations.** The target is a Comparison of one Conversation's Turns (ADR 0008), AI Exporter markdown as the canonical author-supplied reply format (ADR 0009), and frontier models as first-class registry entries (ADR 0010). The settled design is `.scratch/openweightmodels/spec.md`; tickets 18–25 carry the work. Ticket 20 made creation, the Replay lifecycle and the Job/Comparison reads Turn-aware; ticket 21 added the AI Exporter importer and its confirmation step; ticket 22 added the transcript reader; ticket 23 made the Board treat a Comparison by its first Prompt; ticket 24 replays every Turn when a Model is added to a published Conversation; ticket 25 added the exporter guidance, real sample download, export guide and specific refusal copy.
 
 Related documents:
 
@@ -82,7 +82,6 @@ Provider API keys live in environment variables / AWS Secrets Manager, never in 
 | `prompt` | text | the first Turn's Prompt, kept as the headline for Board search and the Job page; immutable after scheduling |
 | `pending_categories` | text[] | a never-published Comparison's Category names in click order; materialised into `categories` and `comparison_categories` on publish, so an abandoned draft leaves nothing behind |
 | `effort` | smallint | 1–3 |
-| `base_model_id` | uuid FK models | |
 | `status` | text | `draft`, `generating`, `ready`, `published`, `failed` |
 | `created_at` | timestamptz | |
 | `published_at` | timestamptz null | |
@@ -95,7 +94,7 @@ Provider API keys live in environment variables / AWS Secrets Manager, never in 
 
 **Visibility invariant**: a Comparison is readable when `status = 'published' AND deleted_at IS NULL AND takedown_at IS NULL`. Its Author can also read a non-deleted draft or ready Comparison. An Admin can read a non-deleted Comparison only while it is taken down, so they can review and restore it. Everyone else gets `404`, not `403`, for a draft, deleted or taken-down Comparison. A deleted Comparison is hidden from everyone; a taken-down Comparison keeps its Responses and Discussion but is hidden from its Author and the public.
 
-**Mutability invariant**: `prompt` and the Base output freeze at scheduling. `title`, `categories` and `effort` remain editable by the Author.
+**Mutability invariant**: `prompt` and the author-supplied replies freeze at scheduling. `title`, `categories` and `effort` remain editable by the Author.
 
 ### `categories` and `comparison_categories`
 
@@ -132,7 +131,7 @@ A Comparison has at least one Turn; a single-Prompt Comparison has exactly one. 
 | `status` | text | `scheduled`, `resolving`, `running`, `ready`, `failed` |
 | `created_at`, `started_at`, `finished_at` | timestamptz | |
 
-A Comparison may have multiple Jobs over its lifetime: one for the initial challenger batch and one per later "add model" request.
+A Comparison may have multiple Jobs over its lifetime: one for the initial Model batch and one per later "add model" request.
 
 ### `responses`
 
@@ -141,9 +140,10 @@ A Comparison may have multiple Jobs over its lifetime: one for the initial chall
 | `id` | uuid PK | |
 | `comparison_id` | uuid FK | |
 | `turn_id` | uuid FK turns | the Turn this Model answered |
-| `job_id` | uuid FK jobs null | null for the uploaded or pasted Base output |
+| `job_id` | uuid FK jobs null | null for author-supplied Responses |
 | `model_id` | uuid FK models | |
-| `is_base` | boolean | exactly one true per Turn |
+| `source` | text | `author` or `platform` |
+| `model_position` | integer | the Model's order in the Comparison, repeated on every Turn |
 | `content_md` | text | raw markdown; immutable once `done` |
 | `tokens` | integer | |
 | `latency_ms` | integer null | |
@@ -156,9 +156,10 @@ A Comparison may have multiple Jobs over its lifetime: one for the initial chall
 Constraints:
 
 - `UNIQUE (turn_id, model_id)` — no duplicate model runs on one Turn.
-- Partial unique index on `(turn_id) WHERE is_base = true` — one Base output per Turn.
+- Partial unique index on `(turn_id) WHERE source = 'author'` — at most one author-supplied Response per Turn.
 - Retry keeps the same row and increments `attempt`; it does not create a second Response.
 - A failed Run may be retried or skipped. A skipped Run counts as settled but produces no content.
+- Retry and Skip reject author-supplied Responses; the platform never generated them.
 
 ### `annotations`
 
@@ -325,9 +326,9 @@ scheduled job → generating ──all Runs done/skipped──→ ready ──pu
 ```
 
 - `draft` is reserved for future explicit draft support; M1 creates `generating` directly.
-- `published` Comparisons can gain Challengers without leaving `published`.
+- `published` Comparisons can gain Models without leaving `published`.
 - A failed Run blocks `ready` until it is retried, skipped, or auto-skipped after **24 hours**.
-- Publish requires at least one `done` Challenger. A base-only Comparison cannot be published.
+- Publish requires at least two `done` Responses across either source, so a Comparison always has a visible pair.
 - Unpublish sets `status = 'ready'` and `published_at = NULL`; it stays readable by the Author.
 - Soft delete hides it from everyone.
 
@@ -348,12 +349,12 @@ queued → calling → streaming → done
 
 ### Add-model behaviour
 
-- Maximum **4 challengers per Comparison**, including creation-time challengers. A skipped Run is dismissed and does not hold a slot; its model still counts as used, so it cannot be added twice.
-- The Base model cannot be added as a Challenger; an existing model cannot be added twice.
-- Adding a Challenger queues one Response per stored Turn, all on one Job. Only the first Turn is enqueued; a successful Turn enqueues its successor, so the new Replay follows the same sequential contract as a creation-time Replay.
-- On a published Comparison, a newly added Challenger is visible to the **Author only** until its first Turn is done. From then on the reader sees the whole Replay, including pending and failed Turns, so it streams into the published Comparison with a "Replay in progress" marker. It is published atomically per Turn, with no second review.
+- A Comparison holds at most **4 Models**, counting the author-supplied Model. A fully skipped Model no longer holds a slot; its Model still counts as used, so it cannot be added twice.
+- Any Model already present in any Turn cannot be added again, including the author-supplied Model.
+- Adding a Model queues one Response per stored Turn, all on one Job, with `model_position = max + 1`. Only the first Turn is enqueued; a successful Turn enqueues its successor, so the new Replay follows the same sequential contract as a creation-time Replay.
+- On a published Comparison, a newly added Model is visible to the **Author only** until its first Turn is done. From then on the reader sees the whole Replay, including pending and failed Turns, so it streams into the published Comparison with a "Replay in progress" marker. It is published atomically per Turn, with no second review.
 - A failed add is an author-only error tab with Retry/Dismiss while no Turn has finished. A failure inside a replay that already has a done Turn stays visible in place with Retry/Skip.
-- Public reads (`GET /comparisons/:id`) include every Response of a Challenger that has at least one done Turn; a Challenger with no done Turn stays author-only.
+- Public reads (`GET /comparisons/:id`) include every Response of a generated Model that has at least one done Turn; a generated Model with no done Turn stays author-only. Author-supplied Responses are always visible.
 
 ---
 
@@ -418,10 +419,10 @@ Suspension policy: a suspended member keeps read access and their sessions. Thei
 | `GET` | `/comparisons` | published, non-deleted only; keyset-paginated |
 | `GET` | `/comparisons/facets` | global Category/Model counts for the Board sidebar, ignoring active filters |
 | `GET` | `/comparisons/:id` | published public; draft author-only; otherwise `404` |
-| `POST` | `/comparisons` | multipart upload; creates comparison + base response + job; returns `{ id, jobId, title }` |
+| `POST` | `/comparisons` | multipart upload; creates comparison + Responses + job; returns `{ id, jobId, title }` |
 | `PATCH` | `/comparisons/:id` | author; title/categories/effort only |
 | `DELETE` | `/comparisons/:id` | author; soft delete |
-| `POST` | `/comparisons/:id/publish` | author; requires ≥1 done challenger; returns `{ card }` |
+| `POST` | `/comparisons/:id/publish` | author; requires ≥2 done Responses; returns `{ card }` |
 | `POST` | `/comparisons/:id/unpublish` | author; sets back to `ready` |
 | `POST` | `/comparisons/:id/responses` | author; `{ modelId }`; queues one Response per stored Turn and a Job; returns `{ jobId, responseId, turnCount, estimatedCalls, responses }` |
 | `GET` | `/comparisons/:id/responses` | author-only; current Responses for resync after an added Run settles |
@@ -436,7 +437,7 @@ Response:
 
 `q` matches the editable title, the first Turn's Prompt (the headline) and any Model's display name, so an edited title never removes a Conversation from discovery.
 
-Each `ComparisonCard` carries `headline` (the first Turn's Prompt), `turnCount`, and one entry per Model in `models` even when the Conversation has several Turns. `baseSnippet` is the first Turn's Base output and `challengerSnippet` the first Turn's first Challenger Response, so a later Turn never stands in for the opening. The live `comparison.published`/`run.finished` payload uses the same projection.
+Each `ComparisonCard` carries `headline` (the first Turn's Prompt), `turnCount`, and one entry per Model in `models`, ordered by `model_position`, even when the Conversation has several Turns. `firstSnippet` is the opening Turn of the first Model and `secondSnippet` the opening Turn of the second, so a later Turn never stands in for the opening. The live `comparison.published`/`run.finished` payload uses the same projection.
 
 Ordering:
 
@@ -456,14 +457,14 @@ The Board loads facets once per page, patches them from `comparison.published` S
 
 `POST /comparisons` multipart fields:
 
-Exactly one of `file`, `base_output` or `turns` supplies the Conversation; sending more than one is rejected with `base_conflict`.
+Zero or one of `file`, `author_output` or `turns` supplies the author's replies; sending more than one is rejected with `author_output_conflict`. With none, every selected Model is generated by the platform.
 
 - `file` — upload path: `.md`/`.markdown`/`.txt`, ≤0.5 MB, valid UTF-8; an AI Exporter export becomes a multi-Turn Conversation, while legacy front-matter and bare markdown stay one Turn
-- `base_output` — write path: the Base model's reply, ≤100,000 chars
-- `turns` — turn-script path: a JSON array of `{ "prompt": string, "baseOutput": string }`, 1–6 entries. Each Prompt is ≤10,000 chars; Prompts plus Base replies across the Conversation are ≤100,000 chars. This is the path the import confirmation will call.
-- `base_model_id` — required, enabled model
+- `author_output` — write path: the author-supplied reply, ≤100,000 chars
+- `turns` — turn-script path: a JSON array of `{ "prompt": string, "authorOutput": string }`, 1–6 entries. Each Prompt is ≤10,000 chars; Prompts plus supplied replies across the Conversation are ≤100,000 chars.
+- `author_model_id` — optional; the Model whose replies were supplied. It must appear in `model_ids`. Sending supplied content without it, or naming it without content, is rejected.
 - `prompt` — fills the first Turn when the source did not carry one; ≤10,000 chars
-- `model_ids` / `model_ids[]` — 1–4 enabled challengers, unique, excludes the base
+- `model_ids` / `model_ids[]` — 2–4 enabled Models in order, unique, including `author_model_id` when present
 - `title` — required after filename or first-Prompt-summary fallback, ≤200 chars
 - `categories` — 0–6 Category names, unique after normalising case and punctuation. Names that do not exist yet are stored as pending and become community Categories on publish; at most 3 new names per request. Presets are seeded from code
 - `effort` — 1, 2 or 3
@@ -474,9 +475,9 @@ Creation enforces the 6-Turn, 0.5 MB and 100,000-character limits before writing
 
 | Method | Path | Notes |
 |---|---|---|
-| `POST` | `/responses/:id/retry` | author; failed Turn only; resumes its Replay from that Turn |
-| `POST` | `/responses/:id/skip` | author; failed/queued Turn only; cascades skipped to every later Turn of that Challenger, then finalises the Job |
-| `GET` | `/jobs/:id` | author-only; job + Comparison + Base model/snippet + first Challenger snippet + one Run per Turn, each carrying `turnNumber`/`turnCount` |
+| `POST` | `/responses/:id/retry` | author; failed platform Turn only; resumes its Replay from that Turn |
+| `POST` | `/responses/:id/skip` | author; failed/queued platform Turn only; cascades skipped to every later Turn of that Model, then finalises the Job |
+| `GET` | `/jobs/:id` | author-only; job + Comparison + author-supplied Model/snippet + first two Model snippets + one Run per Turn, each carrying `turnNumber`/`turnCount` |
 | `GET` | `/stream/jobs/:id` | author-only SSE |
 
 ### Annotations
@@ -540,14 +541,14 @@ Both use `text/event-stream`, monotonic `id:` values, `Last-Event-ID` replay fro
 
 ## 5. Job pipeline
 
-A **Replay** is one Challenger's Responses across every Turn, generated in Turn order. Different Challengers replay in parallel; Turns within one Replay are strictly sequential. Retry and Skip operate on one Turn's Response.
+A **Replay** is one generated Model's Responses across every Turn, produced in Turn order. Different Models replay in parallel; Turns within one Replay are strictly sequential. Retry and Skip operate on one Turn's platform Response.
 
-1. **Schedule.** `POST /comparisons` validates the Conversation, limits and quota, then writes the Comparison (`generating`), every Turn, one Base Response (`done`) per Turn, the Job (`scheduled`) and one queued Response per Challenger per Turn in one transaction. It enqueues only the **first Turn of each Replay** and logs `job.scheduled`. A later Turn stays queued until its predecessor succeeds.
+1. **Schedule.** `POST /comparisons` validates the Conversation, limits and quota, then writes the Comparison (`generating`), every Turn, one author-supplied Response (`done`) per Turn and one queued Response per generated Model per Turn in one transaction. It enqueues only the **first Turn of each Replay** and logs `job.scheduled`. A later Turn stays queued until its predecessor succeeds.
 2. **Resolve.** The model registry row is loaded at write time. Disabled or unknown models are rejected before a Job exists; an unknown model at run time is marked `failed`.
 3. **Run.** Each worker claims the Response with an atomic `queued → calling` update (a duplicate delivery then no-ops), sets the Job to `running`, and calls the provider with the Turn's message array:
    - the Conversation's user messages 1..*n*,
    - interleaved with **this Model's own** done Responses 1..*n-1*,
-   - never the Base model's replies, another Challenger's replies, or reasoning content,
+   - never the author-supplied replies, another Model's replies, or reasoning content,
    - `temperature: 0.7`, `max_tokens: 16384`, `stream: true`, a 300-second timeout.
    - `max_tokens` covers reasoning tokens on reasoning-capable Models, so it is
      deliberately larger than the answer length. An empty completion is Failed,
@@ -555,9 +556,9 @@ A **Replay** is one Challenger's Responses across every Turn, generated in Turn 
    A worker whose earlier Turn is not done no-ops, so out-of-order delivery cannot break the Replay.
 4. **Stream.** The worker appends chunks, updates `tokens` and `response.status` at most every 500 ms, and emits `response.status` job events. Each Turn carries its own status, tokens, latency, error and attempt.
 5. **Finish.** On success it stores `content_md`, final tokens, latency and provider cost, sets that Turn `done`, and enqueues the next queued Turn of the same Replay. On failure it stores the error and sets only that Turn `failed`; later Turns stay queued. It schedules the attempt-scoped 24-hour auto-skip, which cascades skipped through the rest of that Replay, then attempts to finalise.
-6. **Retry / Skip.** Retry re-queues the failed Turn and resumes the Replay when it succeeds. Skip marks that Turn and every later queued/failed Turn of the same Challenger `skipped`; done Turns are kept. Auto-skip takes the same path.
-7. **Finalise.** `finalizeJob` locks the Job row, checks every Run; if all are `done`/`skipped`, it sets the Job `ready`, moves a `generating` Comparison to `ready`, inserts a `job.ready` notification for the Author, emits `job.ready`, and writes `run.finished` activity only if the Comparison is already published. That activity carries the settled `card`, so the Board can replace a live card's model list, snippets and counts when an added Challenger completes.
-8. **Publish.** Explicit `POST /publish` requires the whole Job to be ready (every Replay finished or stopped) and sets `published_at`, `status = published`, then emits `comparison.published` with the full card payload. A stopped Replay keeps its done Turns and its skipped tail visible so readers can see where it ended.
+6. **Retry / Skip.** Retry re-queues the failed Turn and resumes the Replay when it succeeds. Skip marks that Turn and every later queued/failed Turn of the same Model `skipped`; done Turns are kept. Auto-skip takes the same path.
+7. **Finalise.** `finalizeJob` locks the Job row, checks every Run; if all are `done`/`skipped`, it sets the Job `ready`, moves a `generating` Comparison to `ready`, inserts a `job.ready` notification for the Author, emits `job.ready`, and writes `run.finished` activity only if the Comparison is already published. That activity carries the settled `card`, so the Board can replace a live card's model list, snippets and counts when an added Model completes.
+8. **Publish.** Explicit `POST /publish` requires the whole Job to be ready (every Replay finished or stopped) and at least two `done` Responses, then sets `published_at`, `status = published`, then emits `comparison.published` with the full card payload. A stopped Replay keeps its done Turns and its skipped tail visible so readers can see where it ended.
 
 **Redis loss**: Postgres is authoritative. Non-terminal Runs can be re-enqueued from Postgres; the SSE stream falls back to polling. Redis must run with `maxmemory-policy: noeviction`; ElastiCache Serverless is not supported for BullMQ.
 
@@ -574,16 +575,16 @@ AI Exporter markdown is the canonical format (ADR 0009). The front-matter and ba
 - Adjacent `# you asked` sections with no response between them merge into one Turn. The import confirmation names the merge.
 - A response header with no body, or a user section with no following response, blocks creation with an error naming the Turn and the fix, e.g. `Turn 2 has no reply from Claude. Expand the reply in the chat, re-export the conversation, and upload it again.`
 - The final reply is accepted even when it looks cut off. The confirmation warns instead: an unclosed fence, a dangling list marker, a heading at the end, a reply whose last block is a list, or a last line with no terminal punctuation.
-- 1–6 Turns; Prompts plus Base replies across the Conversation are ≤100,000 characters. These limits are enforced before any Job is queued.
+- 1–6 Turns; Prompts plus supplied replies across the Conversation are ≤100,000 characters. These limits are enforced before any Job is queued.
 - A file with exporter metadata but no sections, or a raw `You:`/`ChatGPT:` chat paste, gets a specific error pointing at the exporter. A file that is neither is treated as bare markdown.
 - Front matter is optional. It must start and end with a `---` line. Parse with a core YAML schema and **`maxAliasCount: 0`**; no custom tags.
 - Only `prompt:` and `model:` are read. Both must be strings if present. Other keys are ignored.
-- Front-matter and bare markdown become one Turn: the body is the Base `responses.content_md`, and the form's Prompt fills a missing one. The form may override a front-matter prompt.
+- Front-matter and bare markdown become one Turn: the body is the author-supplied `responses.content_md`, and the form's Prompt fills a missing one. The form may override a front-matter prompt.
 - The default title is a summary of the first Prompt; the filename stem is only the fallback when no Prompt is present. The author can edit it.
 - The front-matter `model:` value is matched against an enabled registry slug or display name to preselect "Generated by". An unknown value is ignored and the form asks the author to choose.
-- An exporter's vendor (`claude`, `deepseek`, …) is a hint, never an attribution. It preselected exactly one registry Model only when exactly one entry matches; otherwise the form says how many candidates exist (or that none do) and requires the author to choose. The form's `base_model_id` wins at scheduling time.
+- An exporter's vendor (`claude`, `deepseek`, …) is a hint, never an attribution. It preselected exactly one registry Model only when exactly one entry matches; otherwise the form says how many candidates exist (or that none do) and requires the author to choose. The form's `author_model_id` wins at scheduling time.
 
-The New Comparison confirmation shows the Turn count, a preview of every Prompt and Base reply, merge and truncation warnings, the applied limits (6 Turns, 0.5 MB, 100,000 characters), and an estimate of calls (`Turns × Challengers`) and input tokens before scheduling. The submitted `file` is re-parsed by the service, so the server remains the authority. Every importer refusal names both the problem and the fix.
+The New Comparison confirmation shows the Turn count, a preview of every Prompt and supplied reply, merge and truncation warnings, the applied limits (6 Turns, 0.5 MB, 100,000 characters), and an estimate of calls (`Turns × generated Models`) and input tokens before scheduling. The submitted `file` is re-parsed by the service, so the server remains the authority. Every importer refusal names both the problem and the fix.
 
 ---
 
@@ -609,16 +610,16 @@ Annotatable runs are leaf text nodes and fenced code blocks for which the raw ma
 ## 8. Quotas, cost and abuse
 
 - **10 Jobs per user per hour** (`JOBS_PER_HOUR`).
-- **50 Runs per user per day** (`RUNS_PER_DAY`), counting Challenger Responses.
+- **50 Runs per user per day** (`RUNS_PER_DAY`), counting platform-generated Responses.
 - **4 concurrent provider calls** globally (`PROVIDER_CONCURRENCY`), enforced by worker concurrency.
-- **4 challengers per Comparison** (`MAX_CHALLENGERS`).
+- **4 Models per Comparison in total, including the author-supplied Model** (`MAX_MODELS`).
 - **Writes** are limited per account (`WRITE_RATE_LIMIT_PER_USER`, 60/min) and per client IP (`WRITE_RATE_LIMIT_PER_IP`, 120/min) on every `requireUser()` call.
 - **Runs** are limited separately per account (`RUN_RATE_LIMIT_PER_USER`, 6/min) and per IP (`RUN_RATE_LIMIT_PER_IP`, 12/min) when creating a Comparison, adding a model or retrying a Run.
 - **Magic links** are limited per IP by Better Auth (`MAGIC_LINK_RATE_LIMIT_MAX`, 5/60s), per email by the app (`MAGIC_LINK_EMAIL_MAX`, 3/15min) and verification is stricter per IP (10/5min).
 - Rate-limit buckets are fixed windows in Redis, so both web tasks share them. The client IP is the right-most `X-Forwarded-For` entry, which the ALB appends; left-most entries are spoofable.
 - **Monthly provider spend cap** (`MONTHLY_SPEND_CAP_USD`) sums provider-reported `responses.cost_usd` over the UTC month. Create/Add model/Retry return `429 spend_cap_reached` after the cap, and the worker re-checks before every provider call. `0` disables the cap; staging always sets a positive value.
 - A Model answers a Turn at most once (`UNIQUE (turn_id, model_id)`), and a Comparison holds at most one Replay per Model: the API rejects adding a Model that already appears in any Turn of that Comparison.
-- Generation parameters are identical across Challengers so comparisons are fair.
+- Generation parameters are identical across Models so comparisons are fair.
 - `responses.cost_usd` stores provider-reported cost; not displayed in v1.
 - Exceeding a quota or limit returns `429` with retry guidance.
 

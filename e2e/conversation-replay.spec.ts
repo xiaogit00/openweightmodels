@@ -3,9 +3,9 @@ import { expect, test } from '@playwright/test';
 test('replay a three-Turn Conversation and read it as a transcript', async ({ page }) => {
   const title = `E2E conversation ${Date.now()}`;
   const script = [
-    { prompt: 'First question about queues', baseOutput: 'BASE ONE: a queue bounds memory.' },
-    { prompt: 'Second question about backpressure', baseOutput: 'BASE TWO: reject early.' },
-    { prompt: 'Third question about fairness', baseOutput: 'BASE THREE: use FIFO.' },
+    { prompt: 'First question about queues', authorOutput: 'BASE ONE: a queue bounds memory.' },
+    { prompt: 'Second question about backpressure', authorOutput: 'BASE TWO: reject early.' },
+    { prompt: 'Third question about fairness', authorOutput: 'BASE THREE: use FIFO.' },
   ];
 
   // Ana keeps this job notification away from the journey's Mira mailbox.
@@ -18,17 +18,18 @@ test('replay a three-Turn Conversation and read it as a transcript', async ({ pa
     models: Array<{ id: string; slug: string }>;
   };
   const base = models.find((model) => model.slug === 'llama-3-3-70b');
-  const challenger = models.find((model) => model.slug === 'qwen-3-8-27b');
+  const generatedModel = models.find((model) => model.slug === 'qwen-3-8-27b');
   expect(base).toBeTruthy();
-  expect(challenger).toBeTruthy();
+  expect(generatedModel).toBeTruthy();
 
   const form = new FormData();
   form.set('turns', JSON.stringify(script));
-  form.set('base_model_id', base!.id);
+  form.set('author_model_id', base!.id);
   form.set('title', title);
   form.set('effort', '1');
   form.append('categories', 'Coding');
-  form.append('model_ids', challenger!.id);
+  form.append('model_ids', base!.id);
+  form.append('model_ids', generatedModel!.id);
 
   const created = await page.request.post('/api/comparisons', { multipart: form });
   expect(created.ok()).toBeTruthy();
@@ -42,13 +43,13 @@ test('replay a three-Turn Conversation and read it as a transcript', async ({ pa
   await expect(page).toHaveURL(`/comparisons/${id}`);
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 
-  // Every Turn groups the user message, the Base output and the active
-  // Challenger's reply.
+  // Every Turn groups the user message, the supplied reply and the active
+  // generated Model's reply.
   const turns = page.locator('[data-turn-section]');
   await expect(turns).toHaveCount(3);
   for (const turn of script) {
     await expect(page.getByText(turn.prompt).first()).toBeVisible();
-    await expect(page.getByText(turn.baseOutput).first()).toBeVisible();
+    await expect(page.getByText(turn.authorOutput).first()).toBeVisible();
   }
 
   // The sticky rail moves with previous, next and the jump control, using the

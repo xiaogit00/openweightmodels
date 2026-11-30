@@ -63,17 +63,17 @@ describe('public Model payload', () => {
 });
 
 describe('Board card Model projection', () => {
-  it('carries class and Run size for every Model, including extra challengers', () => {
+  it('carries class and Run size for every Model, including extra models', () => {
     const cardModels = [
       row({ id: 'base', slug: 'qwen-3-8-27b' }),
       row({
-        id: 'challenger-1',
+        id: 'model-1',
         slug: 'llama-3-3-70b',
         displayName: 'Llama 3.3 70B',
         monogram: 'L3',
       }),
       row({
-        id: 'challenger-2',
+        id: 'model-2',
         slug: 'claude-opus-5-5',
         displayName: 'Claude Opus 5.5',
         monogram: 'C6',
@@ -92,7 +92,7 @@ describe('Board card Model projection', () => {
         runSizeGb: 32,
       },
       {
-        id: 'challenger-1',
+        id: 'model-1',
         slug: 'llama-3-3-70b',
         name: 'Llama 3.3 70B',
         monogram: 'L3',
@@ -101,7 +101,7 @@ describe('Board card Model projection', () => {
         runSizeGb: 64,
       },
       {
-        id: 'challenger-2',
+        id: 'model-2',
         slug: 'claude-opus-5-5',
         name: 'Claude Opus 5.5',
         monogram: 'C6',

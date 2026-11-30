@@ -175,7 +175,7 @@ worker prints a variable.
 button to the Job page updating. Cite the symbol at each hop.
 
 **Learn** The chain: `POST /api/comparisons` → `createComparison` transaction →
-`enqueueRun` per Challenger → `handleQueueJob` → `processRun` → provider
+`enqueueRun` per Model → `handleQueueJob` → `processRun` → provider
 `onToken` → `recordRunStatus` → `job_events` row + Redis publish →
 `/api/stream/jobs/:id` replay. Compare with `docs/adr/0004` and `BACKEND.md`.
 
@@ -494,9 +494,9 @@ const worker = new Worker(RUN_QUEUE, handleQueueJob, {
 ```
 
 Two job names, two meanings: `run` calls the provider for one Turn; `auto-skip`
-is a delayed timer that settles a failed Replay after 24 hours. A Challenger's
+is a delayed timer that settles a failed Replay after 24 hours. A Model's
 Turns are chained: `processRun` enqueues the next Turn only after the current
-one is `done` (`enqueueNextTurn`). Challengers run independently.
+one is `done` (`enqueueNextTurn`). Models run independently.
 
 **What you should be able to explain afterwards:** the difference between
 concurrency and replicas; why `attempts: 1` is deliberate; why the DB claim is
@@ -594,7 +594,7 @@ which logs and calls `reportError`.
 ### 21 · Concurrency vs replicas · ●●○ · 25 min · local
 
 **Do** Run two worker processes with `PROVIDER_CONCURRENCY=2` (two terminals,
-`pnpm dev:worker` each). Schedule four Challengers. Watch `active` in the helper
+`pnpm dev:worker` each). Schedule four Models. Watch `active` in the helper
 and the provider timing.
 
 **Learn** Concurrency is per process; total parallelism is replicas ×
@@ -679,7 +679,7 @@ correct pattern for at-least-once delivery.
 pnpm --filter @owm/core exec vitest run test/conversation-replay.test.ts
 ```
 
-Then create a three-Turn Conversation with two Challengers (use
+Then create a three-Turn Conversation with two Models (use
 `createComparison({ turns: [...] })` as the test does), start the worker, and
 stop it after Turn 1 is done. Query `turns` and `responses`, restart, and watch
 Turn 2 enqueue.
@@ -690,7 +690,7 @@ next (`enqueueNextTurn`). This is **ordered execution without a scheduler**
 (`docs/adr/0008`).
 
 **Prove it** No Turn n+1 is `calling` before Turn n is `done` for the same
-Model. The two Challengers' Turn 1s run in parallel.
+Model. The two Models' Turn 1s run in parallel.
 
 ### 27 · Force a failure, then retry · ●●○ · 30 min · local
 
@@ -702,7 +702,7 @@ docker compose stop worker
 MOCK_FAIL_ONCE=true MOCK_DELAY_MS=0 pnpm dev:worker
 ```
 
-Create a one-Challenger Comparison. Observe `failed`, the Job still `running`,
+Create a one-Model Comparison. Observe `failed`, the Job still `running`,
 the delayed auto-skip and the absence of a `job.ready` notification. Click
 **Retry**, then verify `attempt = 1`, `done`, Job `ready`, and one notification.
 Restart the compose worker afterwards (`docker compose start worker`).
@@ -787,7 +787,7 @@ Logs metric filter, so the worker needs no CloudWatch SDK or IAM permission.
 across workers is not guaranteed once jobs are active.
 
 **Prove it** The 0s job processes first, the 2s last. Explain why two
-Challengers may finish in either order even though each Replay is ordered.
+Models may finish in either order even though each Replay is ordered.
 
 ### 32 · Stop Redis while the producer is scheduling · ●●● · 25 min · local
 
@@ -1046,7 +1046,7 @@ no BullMQ jobs do. Find them:
 ```sql
 select id, status, attempt
 from responses
-where is_base = false and status in ('queued', 'calling', 'streaming')
+where source = 'platform' and status in ('queued', 'calling', 'streaming')
 order by created_at;
 ```
 

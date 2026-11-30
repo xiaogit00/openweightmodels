@@ -61,7 +61,7 @@ export function TurnStateLine({
           <MinusCircle size={15} className="mt-px shrink-0" aria-hidden />
           {turnNumber === stoppedAtTurn
             ? `Stopped at turn ${stoppedAtTurn}${turnCount ? ` of ${turnCount}` : ''} — this comparison ends here.`
-            : `Skipped — this Challenger stopped at turn ${stoppedAtTurn}.`}
+            : `Skipped — this Model stopped at turn ${stoppedAtTurn}.`}
         </span>
       );
     }
@@ -118,7 +118,7 @@ export function TurnStateLine({
 }
 
 /**
- * The in-flight Challenger cell: an accent line naming the model, then skeleton
+ * The in-flight generated Model cell: an accent line naming the model, then skeleton
  * bars. The shimmer is switched off by the shared reduced-motion rule.
  */
 export function GeneratingState({ response }: { response: ComparisonResponseView }) {

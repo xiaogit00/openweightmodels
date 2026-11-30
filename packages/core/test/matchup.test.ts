@@ -12,7 +12,7 @@ describe('Comparison matchup', () => {
     });
   });
 
-  it('names the base class against the first different class', () => {
+  it("names the first Model's class against the second", () => {
     expect(
       comparisonMatchup([{ weightClass: 'light' }, { weightClass: 'heavy' }]),
     ).toEqual({
@@ -22,29 +22,22 @@ describe('Comparison matchup', () => {
     });
   });
 
-  it('finds a mismatch in a later challenger, not only the first', () => {
-    const matchup = comparisonMatchup([
+  it('compares only the first two Models in order', () => {
+    const laterMismatch = comparisonMatchup([
       { weightClass: 'light' },
       { weightClass: 'light' },
       { weightClass: 'heavy' },
     ]);
+    expect(laterMismatch?.label).toBe('Same weight · Light');
 
-    expect(matchup?.label).toBe('Across weight class · Light vs Heavy');
-    expect(matchup?.title).toBe('Across weight classes: Light weight vs Heavy weight');
-  });
-
-  it('counts the models beyond the mismatched pair', () => {
-    const matchup = comparisonMatchup([
+    const extraModels = comparisonMatchup([
       { weightClass: 'light' },
       { weightClass: 'heavy' },
       { weightClass: 'middle' },
       { weightClass: 'fly' },
     ]);
-
-    expect(matchup?.label).toBe('Across weight class · Light vs Heavy + 2 more');
-    expect(matchup?.title).toBe(
-      'Across weight classes: Light weight vs Heavy weight + 2 more',
-    );
+    expect(extraModels?.label).toBe('Across weight class · Light vs Heavy');
+    expect(extraModels?.title).toBe('Across weight classes: Light weight vs Heavy weight');
   });
 
   it('treats two frontier models as the same group', () => {

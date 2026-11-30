@@ -2,7 +2,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import {
-  addModelToComparison,
+  addModel,
   closeDb,
   closeRedis,
   DomainError,
@@ -27,7 +27,7 @@ const originalEnv = { ...process.env };
 const extraModelIds: string[] = [];
 
 afterEach(async () => {
-  for (const key of ['MOCK_DELAY_MS', 'MOCK_FAIL_ONCE', 'MAX_CHALLENGERS']) {
+  for (const key of ['MOCK_DELAY_MS', 'MOCK_FAIL_ONCE', 'MAX_MODELS']) {
     const value = originalEnv[key];
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -70,11 +70,11 @@ async function errorCode(action: () => Promise<unknown>) {
   }
 }
 
-function challengers(view: Awaited<ReturnType<typeof getComparisonForViewer>>) {
-  return view?.responses.filter(({ response }) => !response.isBase) ?? [];
+function platformResponses(view: Awaited<ReturnType<typeof getComparisonForViewer>>) {
+  return view?.responses.filter(({ response }) => response.source === 'platform') ?? [];
 }
 
-describe.skipIf(!available)('adding a Challenger to a published Comparison', () => {
+describe.skipIf(!available)('adding a Model to a published Comparison', () => {
   it('keeps the pending tab author-only and publishes it atomically when done', async () => {
     process.env.MOCK_DELAY_MS = '0';
     const fixture = await createJobFixture({
@@ -86,10 +86,10 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
     try {
       const before = await getComparisonForViewer(fixture.comparisonId, fixture.userId);
       const beforeRow = await getComparisonRow(fixture.comparisonId);
-      const baseBefore = before?.responses.find(({ response }) => response.isBase);
-      const existingBefore = challengers(before)[0];
+      const baseBefore = before?.responses.find(({ response }) => response.source === 'author');
+      const existingBefore = platformResponses(before)[0];
 
-      const { jobId, responseId } = await addModelToComparison(
+      const { jobId, responseId } = await addModel(
         fixture.comparisonId,
         extra.id,
         fixture.userId,
@@ -97,7 +97,7 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
       expect(jobId).toBeTruthy();
       expect(responseId).toBeTruthy();
 
-      // The author sees the queued Challenger immediately.
+      // The author sees the queued Model immediately.
       const authorView = await getComparisonForViewer(
         fixture.comparisonId,
         fixture.userId,
@@ -107,14 +107,14 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
       );
       expect(pending?.response).toMatchObject({
         status: 'queued',
-        isBase: false,
+        source: 'platform',
         modelId: extra.id,
       });
       expect(pending?.model.id).toBe(extra.id);
 
       // Readers see neither the pending tab nor a changed card yet.
       const publicPending = await getComparisonForViewer(fixture.comparisonId, null);
-      expect(challengers(publicPending)).toHaveLength(1);
+      expect(platformResponses(publicPending)).toHaveLength(1);
       expect(
         publicPending?.responses.some(({ response }) => response.id === responseId),
       ).toBe(false);
@@ -125,7 +125,6 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
       const afterRow = await getComparisonRow(fixture.comparisonId);
       expect(afterRow?.title).toBe(beforeRow?.title);
       expect(afterRow?.prompt).toBe(beforeRow?.prompt);
-      expect(afterRow?.baseModelId).toBe(beforeRow?.baseModelId);
       expect(afterRow?.status).toBe('published');
       const afterResponse = await getComparisonForViewer(
         fixture.comparisonId,
@@ -145,12 +144,12 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
 
       // Completion is the publication point: both readers and the card see it.
       const publicDone = await getComparisonForViewer(fixture.comparisonId, null);
-      const added = challengers(publicDone).find(
+      const added = platformResponses(publicDone).find(
         ({ response }) => response.id === responseId,
       );
       expect(added?.response.status).toBe('done');
       expect(added?.response.contentMd.length).toBeGreaterThan(0);
-      expect(challengers(publicDone)).toHaveLength(2);
+      expect(platformResponses(publicDone)).toHaveLength(2);
 
       const doneCard = await getCardById(fixture.comparisonId);
       expect(doneCard?.models.map((model) => model.slug)).toContain(extra.slug);
@@ -163,9 +162,9 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
   it('replays every Turn for a model added to a published Conversation', async () => {
     process.env.MOCK_DELAY_MS = '0';
     const turnScript = [
-      { prompt: 'First question', baseOutput: 'BASE ONE' },
-      { prompt: 'Second question', baseOutput: 'BASE TWO' },
-      { prompt: 'Third question', baseOutput: 'BASE THREE' },
+      { prompt: 'First question', authorOutput: 'BASE ONE' },
+      { prompt: 'Second question', authorOutput: 'BASE TWO' },
+      { prompt: 'Third question', authorOutput: 'BASE THREE' },
     ];
     const fixture = await createJobFixture({
       comparisonStatus: 'published',
@@ -180,10 +179,10 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
         fixture.userId,
       );
       const beforeRow = await getComparisonRow(fixture.comparisonId);
-      const baseBefore = before?.responses.filter(({ response }) => response.isBase);
-      const existingBefore = challengers(before);
+      const baseBefore = before?.responses.filter(({ response }) => response.source === 'author');
+      const existingBefore = platformResponses(before);
 
-      const result = await addModelToComparison(
+      const result = await addModel(
         fixture.comparisonId,
         extra.id,
         fixture.userId,
@@ -247,7 +246,7 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
       expect(doneRows).toHaveLength(turnScript.length);
       expect(doneRows.every(({ response }) => response.status === 'done')).toBe(true);
       expect(
-        new Set(challengers(publicDone).map(({ response }) => response.modelId)).size,
+        new Set(platformResponses(publicDone).map(({ response }) => response.modelId)).size,
       ).toBe(2);
 
       // Adding a Replay never changes the comparison's published state or the
@@ -256,7 +255,6 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
       expect(afterRow?.status).toBe('published');
       expect(afterRow?.title).toBe(beforeRow?.title);
       expect(afterRow?.prompt).toBe(beforeRow?.prompt);
-      expect(afterRow?.baseModelId).toBe(beforeRow?.baseModelId);
       const after = await getComparisonForViewer(fixture.comparisonId, fixture.userId);
       for (const reviewed of [...(baseBefore ?? []), ...existingBefore]) {
         expect(
@@ -274,15 +272,35 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
     }
   });
 
-  it('counts Challengers, not Turns, against the cap', async () => {
-    process.env.MAX_CHALLENGERS = '2';
+  it('counts the author-supplied Model against the cap', async () => {
+    process.env.MAX_MODELS = '2';
     const fixture = await createJobFixture({
-      challengers: 2,
+      generated: 1,
+      comparisonStatus: 'published',
+      runStatus: 'done',
+    });
+    const extra = await createExtraModel();
+
+    try {
+      expect(
+        await errorCode(() =>
+          addModel(fixture.comparisonId, extra.id, fixture.userId),
+        ),
+      ).toBe('too_many_models');
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it('counts Models, not Turns, against the cap', async () => {
+    process.env.MAX_MODELS = '3';
+    const fixture = await createJobFixture({
+      generated: 2,
       comparisonStatus: 'published',
       runStatus: 'done',
       turns: [
-        { prompt: 'First question', baseOutput: 'BASE ONE' },
-        { prompt: 'Second question', baseOutput: 'BASE TWO' },
+        { prompt: 'First question', authorOutput: 'BASE ONE' },
+        { prompt: 'Second question', authorOutput: 'BASE TWO' },
       ],
     });
     const extra = await createExtraModel();
@@ -290,10 +308,10 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
     try {
       expect(
         await errorCode(() =>
-          addModelToComparison(fixture.comparisonId, extra.id, fixture.userId),
+          addModel(fixture.comparisonId, extra.id, fixture.userId),
         ),
-      ).toBe('too_many_challengers');
-      const remaining = challengers(
+      ).toBe('too_many_models');
+      const remaining = platformResponses(
         await getComparisonForViewer(fixture.comparisonId, fixture.userId),
       );
       expect(remaining).toHaveLength(4);
@@ -305,7 +323,7 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
     }
   });
 
-  it('rejects the Base model, duplicates, disabled models and a fifth Challenger', async () => {
+  it('rejects the author-supplied Model, duplicates, disabled models and a full set', async () => {
     const fixture = await createJobFixture({
       comparisonStatus: 'published',
       runStatus: 'done',
@@ -315,15 +333,15 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
     try {
       expect(
         await errorCode(() =>
-          addModelToComparison(fixture.comparisonId, fixture.baseModelId, fixture.userId),
+          addModel(fixture.comparisonId, fixture.authorModelId, fixture.userId),
         ),
-      ).toBe('base_model');
+      ).toBe('model_exists');
 
       expect(
         await errorCode(() =>
-          addModelToComparison(
+          addModel(
             fixture.comparisonId,
-            fixture.challengerModelIds[0]!,
+            fixture.generatedModelIds[0]!,
             fixture.userId,
           ),
         ),
@@ -331,18 +349,18 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
 
       expect(
         await errorCode(() =>
-          addModelToComparison(fixture.comparisonId, disabled.id, fixture.userId),
+          addModel(fixture.comparisonId, disabled.id, fixture.userId),
         ),
       ).toBe('invalid_model');
 
-      process.env.MAX_CHALLENGERS = '1';
+      process.env.MAX_MODELS = '1';
       const extra = await createExtraModel();
       expect(
         await errorCode(() =>
-          addModelToComparison(fixture.comparisonId, extra.id, fixture.userId),
+          addModel(fixture.comparisonId, extra.id, fixture.userId),
         ),
-      ).toBe('too_many_challengers');
-      expect(challengers(await getComparisonForViewer(fixture.comparisonId, fixture.userId)))
+      ).toBe('too_many_models');
+      expect(platformResponses(await getComparisonForViewer(fixture.comparisonId, fixture.userId)))
         .toHaveLength(1);
     } finally {
       await fixture.cleanup();
@@ -359,7 +377,7 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
     const extra = await createExtraModel();
 
     try {
-      const { responseId } = await addModelToComparison(
+      const { responseId } = await addModel(
         fixture.comparisonId,
         extra.id,
         fixture.userId,
@@ -367,21 +385,21 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
       await processRun(responseId);
 
       const failed = await getComparisonForViewer(fixture.comparisonId, fixture.userId);
-      const failedRun = challengers(failed).find(
+      const failedRun = platformResponses(failed).find(
         ({ response }) => response.id === responseId,
       );
       expect(failedRun?.response.status).toBe('failed');
       expect(failedRun?.response.error).toContain('API timeout');
-      expect(challengers(await getComparisonForViewer(fixture.comparisonId, null))).toHaveLength(1);
+      expect(platformResponses(await getComparisonForViewer(fixture.comparisonId, null))).toHaveLength(1);
 
       await retryRun(responseId, fixture.userId);
       await processRun(responseId);
 
-      const done = challengers(
+      const done = platformResponses(
         await getComparisonForViewer(fixture.comparisonId, null),
       ).find(({ response }) => response.id === responseId);
       expect(done?.response.status).toBe('done');
-      expect(challengers(await getComparisonForViewer(fixture.comparisonId, null))).toHaveLength(2);
+      expect(platformResponses(await getComparisonForViewer(fixture.comparisonId, null))).toHaveLength(2);
     } finally {
       await fixture.cleanup();
     }
@@ -390,7 +408,7 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
   it('keeps a dismissed failed add out of the public view and frees its slot', async () => {
     process.env.MOCK_DELAY_MS = '0';
     process.env.MOCK_FAIL_ONCE = 'true';
-    process.env.MAX_CHALLENGERS = '2';
+    process.env.MAX_MODELS = '3';
     const fixture = await createJobFixture({
       comparisonStatus: 'published',
       runStatus: 'done',
@@ -399,7 +417,7 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
     const replacement = await createExtraModel();
 
     try {
-      const { responseId } = await addModelToComparison(
+      const { responseId } = await addModel(
         fixture.comparisonId,
         extra.id,
         fixture.userId,
@@ -407,21 +425,21 @@ describe.skipIf(!available)('adding a Challenger to a published Comparison', () 
       await processRun(responseId);
       await skipRun(responseId, fixture.userId);
 
-      const author = challengers(
+      const author = platformResponses(
         await getComparisonForViewer(fixture.comparisonId, fixture.userId),
       );
       expect(
         author.find(({ response }) => response.id === responseId)?.response.status,
       ).toBe('skipped');
       expect(
-        challengers(await getComparisonForViewer(fixture.comparisonId, null)),
+        platformResponses(await getComparisonForViewer(fixture.comparisonId, null)),
       ).toHaveLength(1);
       const card = await getCardById(fixture.comparisonId);
       expect(card?.models.map((model) => model.slug)).not.toContain(extra.slug);
       expect((await getComparisonRow(fixture.comparisonId))?.status).toBe('published');
 
-      // The dismissed Run no longer occupies one of the two Challenger slots.
-      const second = await addModelToComparison(
+      // The dismissed Run no longer occupies one of the two Model slots.
+      const second = await addModel(
         fixture.comparisonId,
         replacement.id,
         fixture.userId,

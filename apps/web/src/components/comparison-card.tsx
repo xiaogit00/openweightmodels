@@ -29,7 +29,7 @@ const clampPreview = {
 
 /**
  * One side of the Board card's side-by-side preview. `weightClass` is omitted
- * for the quiet placeholder column shown when a card has no Challenger; `null`
+ * for the quiet placeholder column shown when a card has no second Model; `null`
  * is a real class (Frontier) and renders the cloud.
  */
 function PreviewColumn({
@@ -64,7 +64,7 @@ function PreviewColumn({
             {name}
           </span>
         </div>
-        {/* The class mark and the Challenger count sit on their own line so
+        {/* The class mark and the second Model's count sit on their own line so
             neither competes with the name for width. The row is rendered even
             when empty so the two columns keep their names and snippets aligned. */}
         <div className="flex min-h-4 min-w-0 items-center gap-[6px] text-[11px] leading-none text-neutral-400">
@@ -98,7 +98,7 @@ function PreviewColumn({
  * comparison. `href` makes the whole card a link; omit it for the preview.
  *
  * Optional preview props:
- * - `preview` (default true) renders the side-by-side Base/Challenger excerpt block.
+ * - `preview` (default true) renders the side-by-side two-Model excerpt block.
  * - `draft` renders a "Draft" footer instead of the relative publish time.
  * - `now` is the shared clock for relative times.
  */
@@ -121,7 +121,7 @@ export function ComparisonCardView({
   /** The New comparison preview shows "Draft" instead of a publish time. */
   draft?: boolean;
 }) {
-  const [base, challenger, ...rest] = card.models;
+  const [first, second, ...rest] = card.models;
   const matchup = comparisonMatchup(card.models);
   const effortLabel = ['Low', 'Med', 'High'][Math.max(0, Math.min(2, card.effort - 1))];
 
@@ -173,24 +173,24 @@ export function ComparisonCardView({
         <div className="flex flex-1 flex-col gap-[10px]">
           <div className="grid grid-cols-2 gap-3">
             <PreviewColumn
-              name={base?.name ?? 'Base model'}
-              monogram={base?.monogram ?? '–'}
-              avatarUrl={base?.avatarUrl ?? null}
+              name={first?.name ?? 'Model'}
+              monogram={first?.monogram ?? '–'}
+              avatarUrl={first?.avatarUrl ?? null}
               tone="base"
-              snippet={card.baseSnippet}
-              placeholder="Base output preview"
-              weightClass={base?.weightClass}
-              runSizeGb={base?.runSizeGb}
+              snippet={card.firstSnippet}
+              placeholder="Model response preview"
+              weightClass={first?.weightClass}
+              runSizeGb={first?.runSizeGb}
             />
             <PreviewColumn
-              name={challenger?.name ?? 'Compare to…'}
-              monogram={challenger?.monogram ?? '–'}
-              avatarUrl={challenger?.avatarUrl ?? null}
+              name={second?.name ?? 'Compare to…'}
+              monogram={second?.monogram ?? '–'}
+              avatarUrl={second?.avatarUrl ?? null}
               tone="neutral"
-              snippet={card.challengerSnippet}
+              snippet={card.secondSnippet}
               placeholder="Generated after scheduling"
-              weightClass={challenger?.weightClass}
-              runSizeGb={challenger?.runSizeGb}
+              weightClass={second?.weightClass}
+              runSizeGb={second?.runSizeGb}
               extra={rest.length > 0 ? `+${rest.length} more` : undefined}
             />
           </div>

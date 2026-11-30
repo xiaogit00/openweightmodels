@@ -5,6 +5,7 @@ export type ReplayState = {
   modelName: string;
   monogram: string;
   avatarUrl: string | null;
+  modelPosition: number;
   runs: JobRunState[];
   turnNumber: number;
   turnCount: number;
@@ -16,8 +17,8 @@ export type ReplayState = {
 };
 
 /**
- * The Job page shows one row per Challenger, not one per Turn. A Replay is the
- * Challenger's Responses in Turn order, so its row reports how far it has got
+ * The Job page shows one row per Model, not one per Turn. A Replay is the
+ * Model's Responses in Turn order, so its row reports how far it has got
  * and surfaces the one Turn that needs Retry or Skip.
  */
 export function groupReplays(runs: JobRunState[]): ReplayState[] {
@@ -58,6 +59,7 @@ export function groupReplays(runs: JobRunState[]): ReplayState[] {
       modelName: first.modelName,
       monogram: first.monogram,
       avatarUrl: first.avatarUrl,
+      modelPosition: first.modelPosition,
       runs: ordered,
       turnNumber: current.turnNumber,
       turnCount: first.turnCount,

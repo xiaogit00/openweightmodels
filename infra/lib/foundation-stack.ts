@@ -413,7 +413,7 @@ export class FoundationStack extends Stack {
         WORKER_HEALTH_PORT: '3001',
         APP_URL: appUrl,
         PROVIDER: config.provider,
-        MAX_CHALLENGERS: '4',
+        MAX_MODELS: '4',
         JOBS_PER_HOUR: '10',
         RUNS_PER_DAY: '50',
         PROVIDER_CONCURRENCY: '4',
@@ -421,7 +421,7 @@ export class FoundationStack extends Stack {
         // it before scheduling and processRun checks again before each call.
         MONTHLY_SPEND_CAP_USD: String(config.monthlySpendCapUsd),
         // OpenRouter's web plugin is billed per result, so it stays off unless
-        // the deployment explicitly opts in. Every challenger gets the budget.
+        // the deployment explicitly opts in. Every Model gets the budget.
         ...(config.webSearch
           ? {
               OPENROUTER_WEB_SEARCH: 'true',

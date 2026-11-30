@@ -19,7 +19,7 @@ visible draft banner and bracketed placeholders.
 | Session token, IP, user agent, expiry | `auth_sessions` | no | yes | Better Auth owns the row; removed on sign-out expiry or deletion |
 | Hashed magic-link token | `auth_verifications` | no | yes | single use, 15 minutes; the email is inside the JSON `value` |
 | Prompt, title, Categories, Effort | `comparisons` | published only | user content | prompt freezes at scheduling |
-| Uploaded Base output | `responses` (`is_base`) | published only | user content | never sent to a model provider |
+| Author-supplied reply | `responses` (`source = 'author'`) | published only | user content | never sent to a model provider |
 | Generated Response, tokens, latency, provider cost | `responses` | published only | user content | generated from the Prompt |
 | Discussion comment / reply | `comments` | published only | user content | tombstoned on delete |
 | Annotation (quote, range, kind) and thread | `annotations`, `annotation_messages` | published only | user content | hidden with the Annotation |
@@ -64,7 +64,7 @@ work in ticket 16.
 then changed in one transaction:
 
 1. **Unpublished Comparisons are deleted** — `status !== 'published'` or already
-   soft-deleted. Their Jobs, Responses (including the uploaded Base output),
+   soft-deleted. Their Jobs, Responses (including the author-supplied reply),
    Annotations, Discussion and Job events go with them.
 2. **Published Comparisons stay.** The account row is kept with
    `deleted_at` set, and its author renders as `[deleted]` everywhere
@@ -109,7 +109,7 @@ their highlight and thread. Counts stay exact in both cases.
   "exportedAt": "ISO-8601",
   "formatVersion": 1,
   "account": { "id", "handle", "email", "displayName", "role", "createdAt", "updatedAt", "suspendedAt", "deletedAt" },
-  "comparisons": [{ "id", "title", "prompt", "categories", "effort", "status", "base", "responses" }],
+  "comparisons": [{ "id", "title", "prompt", "categories", "effort", "status", "responses": [{ "source" }] }],
   "comments": [{ "id", "comparisonId", "comparisonTitle", "body", "createdAt", "deletedAt" }],
   "annotations": [{ "id", "quote", "kind", "startOffset", "endOffset", "messages" }],
   "annotationReplies": [{ "id", "annotationId", "comparisonId", "comparisonTitle", "body", "createdAt", "deletedAt" }],

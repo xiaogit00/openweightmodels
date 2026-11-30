@@ -1,10 +1,9 @@
 /**
  * The Board card's matchup line: a one-sentence claim about the Weight classes
- * of every Model on the card.
+ * of the first two Models on the card. Those are the two Models the card
+ * previews, so the tag describes exactly what the reader sees.
  *
- * "Same weight" means *every* Model shares a class, not just the Base and the
- * first Challenger, so a hidden mismatch cannot read as a same-class
- * Comparison. Frontier Models count as one group and print as `API`.
+ * Frontier Models count as one group and print as `API`.
  */
 
 import {
@@ -21,7 +20,7 @@ export type ComparisonMatchup = {
   kind: 'same' | 'across';
   /** The visible tag copy. Short labels only, e.g. `Light` and `API`. */
   label: string;
-  /** The tooltip, naming each class in full and any extra Models. */
+  /** The tooltip, naming each class in full. */
   title: string;
 };
 
@@ -37,34 +36,24 @@ function matchupShortLabel(weightClass: WeightClassKey | null): string {
 export function comparisonMatchup(
   models: readonly MatchupModel[],
 ): ComparisonMatchup | null {
-  const [base, ...challengers] = models;
-  if (!base || challengers.length === 0) return null;
+  const [first, second] = models;
+  if (!first || !second) return null;
 
-  const baseClass = base.weightClass;
-  const mismatchIndex = challengers.findIndex(
-    (model) => model.weightClass !== baseClass,
-  );
-
-  if (mismatchIndex === -1) {
+  if (first.weightClass === second.weightClass) {
     return {
       kind: 'same',
-      label: `Same weight · ${matchupShortLabel(baseClass)}`,
-      title: `Same weight class: both models are ${weightClassLabel(baseClass)}`,
+      label: `Same weight · ${matchupShortLabel(first.weightClass)}`,
+      title: `Same weight class: both models are ${weightClassLabel(first.weightClass)}`,
     };
   }
-
-  const different = challengers[mismatchIndex];
-  // Models beyond the named pair: everything after the first mismatch.
-  const extra = challengers.length - mismatchIndex - 1;
-  const suffix = extra > 0 ? ` + ${extra} more` : '';
 
   return {
     kind: 'across',
     label: `Across weight class · ${matchupShortLabel(
-      baseClass,
-    )} vs ${matchupShortLabel(different.weightClass)}${suffix}`,
+      first.weightClass,
+    )} vs ${matchupShortLabel(second.weightClass)}`,
     title: `Across weight classes: ${weightClassLabel(
-      baseClass,
-    )} vs ${weightClassLabel(different.weightClass)}${suffix}`,
+      first.weightClass,
+    )} vs ${weightClassLabel(second.weightClass)}`,
   };
 }

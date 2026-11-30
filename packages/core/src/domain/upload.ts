@@ -5,16 +5,16 @@ export const MAX_UPLOAD_BYTES = 500 * 1024;
 export const MAX_PROMPT_CHARS = 10_000;
 export const MAX_TITLE_CHARS = 200;
 /**
- * A pasted Base output is bounded like the replayed text a whole Conversation
- * may hold, so one request cannot carry an unbounded body.
+ * A pasted author-supplied reply is bounded like the replayed text a whole
+ * Conversation may hold, so one request cannot carry an unbounded body.
  */
-export const MAX_BASE_OUTPUT_CHARS = 100_000;
-/** A Conversation is at most six Turns, each with one Base reply. */
+export const MAX_AUTHOR_OUTPUT_CHARS = 100_000;
+/** A Conversation is at most six Turns, each with one supplied reply. */
 export const MAX_CONVERSATION_TURNS = 6;
 /** The uploaded conversation file may not exceed 0.5 MB. */
 export const MAX_CONVERSATION_BYTES = MAX_UPLOAD_BYTES;
 /**
- * Everything replayed across the Conversation — every Prompt and every Base
+ * Everything replayed across the Conversation — every Prompt and every supplied
  * reply — is bounded so one Comparison cannot carry an unbounded prompt.
  */
 export const MAX_CONVERSATION_CHARS = 100_000;
@@ -22,7 +22,7 @@ export const ALLOWED_EXTENSIONS = ['.md', '.markdown', '.txt'] as const;
 
 export type ConversationTurnInput = {
   prompt: string;
-  baseOutput: string;
+  authorOutput: string;
 };
 
 export class UploadValidationError extends Error {
@@ -204,27 +204,28 @@ export function validatePrompt(prompt: string) {
 }
 
 /**
- * The "Write a prompt" path pastes the Base output instead of uploading a file.
+ * The "Write a prompt" path pastes the author-supplied reply instead of
+ * uploading a file.
  */
-export function validateBaseOutput(output: string) {
+export function validateAuthorOutput(output: string) {
   const trimmed = output.trim();
   if (!trimmed) {
     throw new UploadValidationError(
       'empty_body',
-      'Paste the base output, or upload a conversation file instead.',
+      'Paste the reply, or upload a conversation file instead.',
     );
   }
   // Postgres text cannot store NUL, and a pasted output with one is not text.
   if (trimmed.includes('\u0000')) {
     throw new UploadValidationError(
       'invalid_text',
-      'That base output does not look like text. Paste plain text or upload a markdown file.',
+      'That reply does not look like text. Paste plain text or upload a markdown file.',
     );
   }
-  if (trimmed.length > MAX_BASE_OUTPUT_CHARS) {
+  if (trimmed.length > MAX_AUTHOR_OUTPUT_CHARS) {
     throw new UploadValidationError(
       'output_too_long',
-      `Base outputs are limited to ${MAX_BASE_OUTPUT_CHARS.toLocaleString()} characters. Shorten this reply and try again.`,
+      `Replies are limited to ${MAX_AUTHOR_OUTPUT_CHARS.toLocaleString()} characters. Shorten this reply and try again.`,
     );
   }
   return trimmed;
@@ -233,11 +234,14 @@ export function validateBaseOutput(output: string) {
 /**
  * Validate a multi-Turn script before anything is written. The checks are the
  * same per Turn as the one-Turn paths, plus the Conversation-wide limits. A
- * single-Turn script is valid and is the degenerate case.
+ * single-Turn script is valid and is the degenerate case. When no Model supplied
+ * its own replies, the script only needs Prompts.
  */
 export function validateTurnScript(
   input: readonly ConversationTurnInput[],
+  options: { requireAuthorOutput?: boolean } = {},
 ): ConversationTurnInput[] {
+  const requireAuthorOutput = options.requireAuthorOutput ?? true;
   if (!input.length) {
     throw new UploadValidationError(
       'empty_conversation',
@@ -253,11 +257,11 @@ export function validateTurnScript(
 
   const turns = input.map((turn) => ({
     prompt: validatePrompt(turn.prompt),
-    baseOutput: validateBaseOutput(turn.baseOutput),
+    authorOutput: requireAuthorOutput ? validateAuthorOutput(turn.authorOutput) : '',
   }));
 
   const characters = turns.reduce(
-    (total, turn) => total + turn.prompt.length + turn.baseOutput.length,
+    (total, turn) => total + turn.prompt.length + turn.authorOutput.length,
     0,
   );
   if (characters > MAX_CONVERSATION_CHARS) {

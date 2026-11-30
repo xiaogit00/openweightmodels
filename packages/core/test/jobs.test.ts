@@ -72,7 +72,7 @@ describe.skipIf(!available)('run lifecycle', () => {
       expect(bundle!.runs[0]!.latencyMs).toBeGreaterThan(0);
 
       const view = await getComparisonForViewer(fixture.comparisonId, fixture.userId);
-      const challenger = view?.responses.find(({ response }) => !response.isBase);
+      const challenger = view?.responses.find(({ response }) => response.source === 'platform');
       expect(challenger?.response.contentMd.length).toBeGreaterThan(0);
       expect(challenger?.response.tokens).toBeGreaterThan(0);
 
@@ -93,7 +93,7 @@ describe.skipIf(!available)('run lifecycle', () => {
   });
 
   it('waits for every run before the job and comparison become ready', async () => {
-    const fixture = track(await createJobFixture({ challengers: 2 }));
+    const fixture = track(await createJobFixture({ generated: 2 }));
 
     try {
       await processRun(fixture.runIds[0]!);
@@ -155,7 +155,7 @@ describe.skipIf(!available)('run lifecycle', () => {
       expect(done?.runs).toHaveLength(1);
 
       const view = await getComparisonForViewer(fixture.comparisonId, fixture.userId);
-      expect(view?.responses.filter(({ response }) => !response.isBase)).toHaveLength(1);
+      expect(view?.responses.filter(({ response }) => response.source === 'platform')).toHaveLength(1);
 
       const ready = (await getNotifications(fixture.userId)).filter(
         (notification) => notification.kind === 'job.ready',
@@ -223,7 +223,7 @@ describe.skipIf(!available)('run lifecycle', () => {
   });
 
   it('calls the provider once when the same queued run is delivered twice', async () => {
-    const fixture = track(await createJobFixture({ challengers: 2 }));
+    const fixture = track(await createJobFixture({ generated: 2 }));
 
     try {
       await Promise.all([processRun(fixture.runIds[0]!), processRun(fixture.runIds[0]!)]);
@@ -244,7 +244,7 @@ describe.skipIf(!available)('run lifecycle', () => {
   });
 
   it('creates no duplicate notification when completion is finalised twice', async () => {
-    const fixture = track(await createJobFixture({ challengers: 2 }));
+    const fixture = track(await createJobFixture({ generated: 2 }));
 
     try {
       await processRun(fixture.runIds[0]!);

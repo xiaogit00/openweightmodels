@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-test('add a Challenger to a published multi-Turn Comparison replays every Turn', async ({ page, browser }) => {
+test('add a generated Model to a published multi-Turn Comparison replays every Turn', async ({ page, browser }) => {
   const title = `E2E conversation add ${Date.now()}`;
   const script = [
-    { prompt: 'First question about queues', baseOutput: 'BASE ONE: a queue bounds memory.' },
-    { prompt: 'Second question about backpressure', baseOutput: 'BASE TWO: reject early.' },
-    { prompt: 'Third question about fairness', baseOutput: 'BASE THREE: use FIFO.' },
+    { prompt: 'First question about queues', authorOutput: 'BASE ONE: a queue bounds memory.' },
+    { prompt: 'Second question about backpressure', authorOutput: 'BASE TWO: reject early.' },
+    { prompt: 'Third question about fairness', authorOutput: 'BASE THREE: use FIFO.' },
   ];
 
   const signedIn = await page.request.post('/api/dev/user', { data: { handle: 'ana' } });
@@ -17,19 +17,20 @@ test('add a Challenger to a published multi-Turn Comparison replays every Turn',
     models: Array<{ id: string; slug: string }>;
   };
   const base = models.find((model) => model.slug === 'llama-3-3-70b');
-  const challenger = models.find((model) => model.slug === 'qwen-3-8-27b');
+  const generatedModel = models.find((model) => model.slug === 'qwen-3-8-27b');
   const added = models.find((model) => model.slug === 'deepseek-v4-1-flash');
   expect(base).toBeTruthy();
-  expect(challenger).toBeTruthy();
+  expect(generatedModel).toBeTruthy();
   expect(added).toBeTruthy();
 
   const form = new FormData();
   form.set('turns', JSON.stringify(script));
-  form.set('base_model_id', base!.id);
+  form.set('author_model_id', base!.id);
   form.set('title', title);
   form.set('effort', '1');
   form.append('categories', 'Coding');
-  form.append('model_ids', challenger!.id);
+  form.append('model_ids', base!.id);
+  form.append('model_ids', generatedModel!.id);
 
   const created = await page.request.post('/api/comparisons', { multipart: form });
   expect(created.ok()).toBeTruthy();
@@ -56,7 +57,7 @@ test('add a Challenger to a published multi-Turn Comparison replays every Turn',
   // Cancelling keeps the comparison untouched.
   await menu.getByRole('button', { name: 'Cancel' }).click();
   await expect(confirmation).toHaveCount(0);
-  await expect(page.locator('[data-challenger-tab="deepseek-v4-1-flash"]')).toHaveCount(0);
+  await expect(page.locator('[data-model-tab="deepseek-v4-1-flash"]')).toHaveCount(0);
 
   await menu.getByRole('button', { name: /DeepSeek V4.1 Flash/ }).click();
   await menu.getByRole('button', { name: 'Add model' }).click();
@@ -66,7 +67,7 @@ test('add a Challenger to a published multi-Turn Comparison replays every Turn',
   // with a marker while its later Turns are still pending.
   await expect(page.locator('[data-replay-in-progress]')).toBeVisible();
   await page.locator('[data-model-picker]').click();
-  const authorTab = page.locator('[data-challenger-tab="deepseek-v4-1-flash"]');
+  const authorTab = page.locator('[data-model-tab="deepseek-v4-1-flash"]');
   await expect(authorTab).toBeVisible();
   await page.keyboard.press('Escape');
 
@@ -80,7 +81,7 @@ test('add a Challenger to a published multi-Turn Comparison replays every Turn',
         await reader.goto(`/comparisons/${id}`);
         await reader.locator('[data-model-picker]').click();
         await reader.locator('[data-add-menu]').waitFor({ state: 'visible' });
-        return reader.locator('[data-challenger-tab="deepseek-v4-1-flash"]').count();
+        return reader.locator('[data-model-tab="deepseek-v4-1-flash"]').count();
       },
       { timeout: 60_000 },
     )

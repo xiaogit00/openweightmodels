@@ -19,12 +19,12 @@ import {
 } from '@phosphor-icons/react';
 import {
   EFFORT_LEVELS,
-  MAX_BASE_OUTPUT_CHARS,
+  MAX_AUTHOR_OUTPUT_CHARS,
   MAX_PROMPT_CHARS,
   UploadValidationError,
   buildModelPickerView,
   categorySlug,
-  challengerDisabled,
+  modelDisabled,
   decodeUtf8,
   defaultTitleForImport,
   describeSchedule,
@@ -38,11 +38,11 @@ import {
   parseConversationUpload,
   parseModelClassTab,
   summariseMarkdown,
-  toggleChallenger,
+  toggleModel,
   validateFileSize,
   vendorLabel,
   weightClassLabel,
-  type BaseSource,
+  type AuthorSource,
   type CategoryOption,
   type ConversationImport,
   type ConversationTurnInput,
@@ -196,11 +196,11 @@ function PromptEditor({
 }
 
 /**
- * A styled listbox for the Base model. The selected Model is shown with its
+ * A styled listbox for the author-supplied Model. The selected Model is shown with its
  * initials and name; the menu groups Models by Weight class, then Frontier API.
  * There is no current/previous split: every Model is a peer.
  */
-function BaseModelSelect({
+function AuthorModelSelect({
   models,
   value,
   onChange,
@@ -427,18 +427,18 @@ function BaseModelSelect({
   );
 }
 
-function ChallengerPicker({
+function PeerModelPicker({
   models,
-  baseModelId,
-  picked,
-  maxChallengers,
+  authorModelId,
+  modelIds,
+  maxModels,
   initialTab,
   onChange,
 }: {
   models: FormModel[];
-  baseModelId: string;
-  picked: string[];
-  maxChallengers: number;
+  authorModelId: string;
+  modelIds: string[];
+  maxModels: number;
   initialTab: ModelClassTab;
   onChange: (modelIds: string[]) => void;
 }) {
@@ -449,11 +449,11 @@ function ChallengerPicker({
     () =>
       buildModelPickerView({
         models,
-        selectedIds: picked,
+        selectedIds: modelIds,
         query,
         tab,
       }),
-    [models, picked, query, tab],
+    [models, modelIds, query, tab],
   );
 
   // Browser history can move between snapshots of `/new?class=…`; keep the
@@ -468,7 +468,7 @@ function ChallengerPicker({
   }, []);
 
   const toggle = (modelId: string) =>
-    onChange(toggleChallenger(modelId, baseModelId || null, picked, maxChallengers));
+    onChange(toggleModel(modelId, authorModelId || null, modelIds, maxModels));
 
   function changeTab(next: ModelClassTab) {
     setTab(next);
@@ -542,13 +542,13 @@ function ChallengerPicker({
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-2">
         {section.models.map((model) => {
-          const isBase = model.id === baseModelId;
-          const selected = picked.includes(model.id);
-          const disabled = challengerDisabled(
+          const isAuthorModel = model.id === authorModelId;
+          const selected = modelIds.includes(model.id);
+          const disabled = modelDisabled(
             model.id,
-            baseModelId || null,
-            picked,
-            maxChallengers,
+            authorModelId || null,
+            modelIds,
+            maxModels,
           );
           const weightClass = model.weightClass;
           const cardTitle = [
@@ -596,7 +596,7 @@ function ChallengerPicker({
                 />
                 <span className="flex min-w-0 flex-1 flex-col gap-px">
                   <span className="truncate text-[14px] font-medium">
-                    {isBase && <span className="sr-only">Base model. </span>}
+                    {isAuthorModel && <span className="sr-only">Author-supplied model. </span>}
                     {model.displayName}
                     <span className="sr-only">
                       {' '}
@@ -777,25 +777,25 @@ export function NewComparisonClient({
   models,
   categoryLibrary,
   handle,
-  maxChallengers,
+  maxModels,
   initialClass = 'all',
 }: {
   models: FormModel[];
   categoryLibrary: CategoryOption[];
   handle: string;
-  maxChallengers: number;
+  maxModels: number;
   initialClass?: ModelClassTab;
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const titleTouched = useRef(false);
-  const [baseSource, setBaseSource] = useState<BaseSource>('upload');
+  const [authorSource, setAuthorSource] = useState<AuthorSource>('upload');
   const [loaded, setLoaded] = useState<LoadedFile | null>(null);
-  const [baseOutput, setBaseOutput] = useState('');
-  const [baseModelId, setBaseModelId] = useState('');
+  const [authorOutput, setAuthorOutput] = useState('');
+  const [authorModelId, setAuthorModelId] = useState('');
   const [prompt, setPrompt] = useState('');
   const [title, setTitle] = useState('');
-  const [picked, setPicked] = useState<string[]>([]);
+  const [modelIds, setModelIds] = useState<string[]>([]);
   const [selectedCategories, setSelectedCategories] = useState<SelectedCategory[]>([]);
   const [effort, setEffort] = useState(2);
   const [dragging, setDragging] = useState(false);
@@ -806,27 +806,29 @@ export function NewComparisonClient({
 
   // The upload tab compares every Turn; the write tab is always one Turn.
   const turnCount =
-    baseSource === 'upload' ? loaded?.imported.turns.length ?? 1 : 1;
+    authorSource === 'upload' ? loaded?.imported.turns.length ?? 1 : 1;
   const schedule = describeSchedule({
-    baseSource,
+    authorSource,
     hasFile: Boolean(loaded),
-    hasBaseOutput: Boolean(baseOutput.trim()),
-    baseModelId: baseModelId || null,
-    challengerIds: picked,
+    hasAuthorOutput: Boolean(authorOutput.trim()),
+    authorModelId: authorModelId || null,
+    modelIds,
+    maxModels,
     prompt,
     turnCount,
     models,
   });
-  const baseModel = models.find((model) => model.id === baseModelId) ?? null;
-  const pickedModels = picked
+  const authorModel = models.find((model) => model.id === authorModelId) ?? null;
+  const selectedModels = modelIds
     .map((id) => models.find((model) => model.id === id))
     .filter((model): model is FormModel => Boolean(model));
-  const hasBase =
-    baseSource === 'upload' ? Boolean(loaded) : Boolean(baseOutput.trim());
-  const baseBody =
-    baseSource === 'upload' ? loaded?.imported.turns[0]?.baseOutput : baseOutput;
-  const baseSnippet = baseBody?.trim()
-    ? summariseMarkdown(baseBody, 180)
+  const generatedModels = selectedModels.filter((model) => model.id !== authorModelId);
+  const hasAuthorReply =
+    authorSource === 'upload' ? Boolean(loaded) : Boolean(authorOutput.trim());
+  const authorReplyBody =
+    authorSource === 'upload' ? loaded?.imported.turns[0]?.authorOutput : authorOutput;
+  const firstSnippet = authorReplyBody?.trim()
+    ? summariseMarkdown(authorReplyBody, 180)
     : undefined;
   const previewTurns: ConversationTurnInput[] = (loaded?.imported.turns ?? []).map(
     (turn, index) =>
@@ -836,19 +838,19 @@ export function NewComparisonClient({
   );
   // Write mode has one Turn, and its Prompt is the whole input estimate.
   const estimateTurns: ConversationTurnInput[] =
-    baseSource === 'upload' ? previewTurns : [{ prompt, baseOutput }];
+    authorSource === 'upload' ? previewTurns : [{ prompt, authorOutput }];
   const estimatedTokens = estimateConversationInputTokens(estimateTurns);
   const estimatedCalls = estimateConversationCalls(
-    baseSource === 'upload' ? previewTurns.length : 1,
-    picked.length,
+    authorSource === 'upload' ? previewTurns.length : 1,
+    generatedModels.length,
   );
   const stepOneDone =
-    baseSource === 'upload'
-      ? Boolean(loaded && baseModelId && prompt.trim())
-      : Boolean(prompt.trim() && baseModelId && baseOutput.trim());
+    authorSource === 'upload'
+      ? Boolean(loaded && authorModelId && prompt.trim())
+      : Boolean(prompt.trim() && authorModelId && authorOutput.trim());
   const submitHint =
-    baseSource === 'write' && !baseOutput.trim()
-      ? 'Paste what the base model wrote to continue'
+    authorSource === 'write' && !authorOutput.trim()
+      ? 'Paste the reply to continue'
       : schedule.hint;
 
   async function loadFile(
@@ -886,17 +888,23 @@ export function NewComparisonClient({
       }
 
       if (matched) {
-        setBaseModelId(matched.id);
-        setPicked((current) => current.filter((id) => id !== matched.id));
+        setAuthorModelId(matched.id);
+        setModelIds((current) =>
+          current.includes(matched.id) ? current : [...current, matched.id],
+        );
         setModelNotice(null);
       } else if (soleVendorMatch) {
-        setBaseModelId(soleVendorMatch.id);
-        setPicked((current) => current.filter((id) => id !== soleVendorMatch.id));
+        setAuthorModelId(soleVendorMatch.id);
+        setModelIds((current) =>
+          current.includes(soleVendorMatch.id)
+            ? current
+            : [...current, soleVendorMatch.id],
+        );
         setModelNotice(
           `This looks like a ${vendorLabel(imported.vendor)} conversation, so we selected ${soleVendorMatch.displayName}. Change it if another model wrote the replies.`,
         );
       } else if (imported.vendor) {
-        setBaseModelId('');
+        setAuthorModelId('');
         const name = vendorLabel(imported.vendor);
         setModelNotice(
           vendorMatches.length > 1
@@ -904,7 +912,7 @@ export function NewComparisonClient({
             : `This looks like a ${name} conversation, but no registry model matches it. Choose the model that generated the replies.`,
         );
       } else if (imported.model) {
-        setBaseModelId('');
+        setAuthorModelId('');
         setModelNotice(
           `We couldn't match “${imported.model}” to a model in the registry. Choose the model that generated this output.`,
         );
@@ -937,10 +945,12 @@ export function NewComparisonClient({
     }
   }
 
-  function chooseBaseModel(next: string) {
-    setBaseModelId(next);
+  function chooseAuthorModel(next: string) {
+    setAuthorModelId(next);
     setModelNotice(null);
-    setPicked((current) => current.filter((id) => id !== next));
+    if (next) {
+      setModelIds((current) => (current.includes(next) ? current : [...current, next]));
+    }
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -952,17 +962,17 @@ export function NewComparisonClient({
 
     try {
       const body = new FormData();
-      if (baseSource === 'upload' && loaded) {
+      if (authorSource === 'upload' && loaded) {
         body.set('file', loaded.file);
       } else {
-        body.set('base_output', baseOutput);
+        body.set('author_output', authorOutput);
       }
-      body.set('base_model_id', baseModelId);
+      body.set('author_model_id', authorModelId);
       body.set('prompt', prompt);
       body.set('title', title);
       body.set('effort', String(effort));
       for (const category of selectedCategories) body.append('categories', category.name);
-      for (const modelId of picked) body.append('model_ids', modelId);
+      for (const modelId of modelIds) body.append('model_ids', modelId);
 
       const response = await fetch('/api/comparisons', { method: 'POST', body });
       const payload = (await response.json().catch(() => null)) as
@@ -1015,12 +1025,12 @@ export function NewComparisonClient({
           </div>
 
           <section className="flex flex-col gap-5 rounded-lg border border-neutral-700 bg-bg p-6">
-            <StepHeader number={1} title="Base output" done={stepOneDone}>
+            <StepHeader number={1} title="Conversation" done={stepOneDone}>
               <SegmentedControl
-                label="Base output source"
+                label="Reply source"
                 className="ml-auto w-full flex-col sm:w-auto sm:flex-row"
                 itemClassName="h-[30px] px-2.5 sm:px-3"
-                value={baseSource}
+                value={authorSource}
                 options={[
                   {
                     value: 'upload',
@@ -1034,7 +1044,7 @@ export function NewComparisonClient({
                   },
                 ]}
                 onChange={(next) => {
-                  setBaseSource(next);
+                  setAuthorSource(next);
                   setSubmitError(null);
                 }}
               />
@@ -1044,7 +1054,7 @@ export function NewComparisonClient({
               ref={inputRef}
               type="file"
               accept=".md,.markdown,.txt"
-              aria-label="Base output file"
+              aria-label="Conversation file"
               className="sr-only"
               onChange={(event) => {
                 pickFile(event.target.files?.[0]);
@@ -1052,7 +1062,7 @@ export function NewComparisonClient({
               }}
             />
 
-            {baseSource === 'upload' ? (
+            {authorSource === 'upload' ? (
               <>
                 {!loaded ? (
                   <>
@@ -1121,10 +1131,10 @@ export function NewComparisonClient({
                           '[grid-template-columns:repeat(auto-fit,minmax(240px,1fr))]',
                       )}
                     >
-                      <BaseModelSelect
+                      <AuthorModelSelect
                         models={models}
-                        value={baseModelId}
-                        onChange={chooseBaseModel}
+                        value={authorModelId}
+                        onChange={chooseAuthorModel}
                       />
 
                       {loaded.imported.format !== 'ai-exporter' && (
@@ -1171,7 +1181,7 @@ export function NewComparisonClient({
                                 ) : null}
                               </span>
                               <p className="m-0 line-clamp-3 text-[14px] leading-[1.65] text-neutral-200 [overflow-wrap:anywhere]">
-                                {summariseMarkdown(turn.baseOutput, 300)}
+                                {summariseMarkdown(turn.authorOutput, 300)}
                               </p>
                             </div>
                           </li>
@@ -1212,10 +1222,10 @@ export function NewComparisonClient({
               </>
             ) : (
               <div className="flex flex-col gap-5">
-                <BaseModelSelect
+                <AuthorModelSelect
                   models={models}
-                  value={baseModelId}
-                  onChange={chooseBaseModel}
+                  value={authorModelId}
+                  onChange={chooseAuthorModel}
                 />
 
                 <PromptEditor
@@ -1228,13 +1238,13 @@ export function NewComparisonClient({
                 />
 
                 <label className="flex flex-col gap-2">
-                  <span className={FIELD_LABEL}>Base output</span>
+                  <span className={FIELD_LABEL}>Your reply</span>
                   <textarea
-                    value={baseOutput}
-                    onChange={(event) => setBaseOutput(event.target.value)}
+                    value={authorOutput}
+                    onChange={(event) => setAuthorOutput(event.target.value)}
                     rows={6}
-                    maxLength={MAX_BASE_OUTPUT_CHARS}
-                    placeholder="Paste what the base model wrote…"
+                    maxLength={MAX_AUTHOR_OUTPUT_CHARS}
+                    placeholder="Paste the reply…"
                     className={cn(
                       FIELD_INPUT,
                       'resize-y py-2.5 text-[14px] leading-[1.6]',
@@ -1244,7 +1254,7 @@ export function NewComparisonClient({
               </div>
             )}
 
-            {baseSource === 'upload' && fileError && (
+            {authorSource === 'upload' && fileError && (
               <div
                 role="alert"
                 className="flex flex-col gap-1 text-[13px] font-normal leading-[1.5] text-danger"
@@ -1262,12 +1272,12 @@ export function NewComparisonClient({
               </div>
             )}
 
-            {hasBase && (
+            {hasAuthorReply && (
               <div className="flex flex-col gap-1 pt-1 text-[13px] leading-[1.5] text-neutral-400">
                 <p className="m-0 text-neutral-300">
-                  {plural(baseSource === 'upload' ? previewTurns.length : 1, 'turn')}
-                  {picked.length
-                    ? ` × ${plural(picked.length, 'model')} = ${plural(estimatedCalls, 'call')}`
+                  {plural(authorSource === 'upload' ? previewTurns.length : 1, 'turn')}
+                  {generatedModels.length
+                    ? ` × ${plural(generatedModels.length, 'model')} = ${plural(estimatedCalls, 'call')}`
                     : ''}{' '}
                   · ~{estimatedTokens.toLocaleString('en-US')} input tokens per model
                 </p>
@@ -1280,20 +1290,20 @@ export function NewComparisonClient({
             <StepHeader
               number={2}
               title="Compare against"
-              done={picked.length > 0}
+              done={modelIds.length >= 2}
             >
               <span className="ml-auto text-[13px] font-normal text-neutral-400">
-                {picked.length} of {maxChallengers} selected
+                {modelIds.length} of {maxModels} selected
               </span>
             </StepHeader>
 
-            <ChallengerPicker
+            <PeerModelPicker
               models={models}
-              baseModelId={baseModelId}
-              picked={picked}
-              maxChallengers={maxChallengers}
+              authorModelId={authorModelId}
+              modelIds={modelIds}
+              maxModels={maxModels}
               initialTab={initialClass}
-              onChange={setPicked}
+              onChange={setModelIds}
             />
           </section>
 
@@ -1368,7 +1378,7 @@ export function NewComparisonClient({
                 <X size={14} className="mt-0.5 flex-none" aria-hidden />
                 {submitError.message}
               </p>
-              {baseSource === 'upload' && UPLOAD_ERROR_CODES.has(submitError.code) && (
+              {authorSource === 'upload' && UPLOAD_ERROR_CODES.has(submitError.code) && (
                 <Link
                   href={EXPORT_GUIDE_PATH}
                   className="ml-[22px] font-medium text-accent-300 hover:text-accent-200"
@@ -1402,16 +1412,16 @@ export function NewComparisonClient({
 
         <ComparisonPreview
           className="shrink grow basis-[280px] max-w-[360px] lg:top-[93px]"
-          base={
-            baseModel
+          first={
+            authorModel
               ? {
-                  name: baseModel.displayName,
-                  monogram: baseModel.monogram,
-                  avatarUrl: baseModel.avatarUrl,
+                  name: authorModel.displayName,
+                  monogram: authorModel.monogram,
+                  avatarUrl: authorModel.avatarUrl,
                 }
               : null
           }
-          challengers={pickedModels.map((model) => ({
+          others={generatedModels.map((model) => ({
             name: model.displayName,
             monogram: model.monogram,
             avatarUrl: model.avatarUrl,
@@ -1420,7 +1430,7 @@ export function NewComparisonClient({
           categories={selectedCategories}
           effort={effort}
           turnCount={turnCount}
-          baseSnippet={baseSnippet}
+          firstSnippet={firstSnippet}
           status={{ label: 'Draft', tone: 'draft' }}
           handle={handle}
           note="Live preview of the card other people will see."

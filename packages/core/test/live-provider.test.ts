@@ -53,7 +53,7 @@ describe.skipIf(!available || !liveRequested)('live OpenRouter generation', () =
       process.env.PROVIDER = 'openrouter';
 
       const fixture = await createJobFixture({
-        challengers: 1,
+        generated: 1,
         provider: 'openrouter',
         apiModelId: MODEL,
         titlePrefix: 'Live provider smoke',

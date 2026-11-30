@@ -14,6 +14,8 @@ function run(
     modelName: `Model ${modelId}`,
     monogram: 'MM',
     avatarUrl: null,
+    source: 'platform',
+    modelPosition: 0,
     status,
     tokens: 10 * turnNumber,
     latencyMs: status === 'done' ? 1000 : null,
@@ -28,7 +30,7 @@ function run(
 }
 
 describe('groupReplays', () => {
-  it('reports one row per Challenger with its current Turn', () => {
+  it('reports one row per Model with its current Turn', () => {
     const replays = groupReplays([
       run('a', 1, 'done'),
       run('b', 1, 'streaming', { tokens: 5, progress: 40 }),

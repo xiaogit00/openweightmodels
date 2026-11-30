@@ -1,4 +1,4 @@
-import { and, count, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, count, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import { getDb } from '../db/client';
 import {
@@ -9,7 +9,7 @@ import {
   turns,
 } from '../db/schema';
 import type { ComparisonCard } from '../domain/types';
-import { resolveMaxChallengers } from '../domain/new-comparison';
+import { MIN_MODELS, resolveMaxModels } from '../domain/new-comparison';
 import { parseConversationUpload } from '../domain/conversation-import';
 import {
   materialisePendingCategories,
@@ -19,7 +19,7 @@ import {
 import {
   estimateTokens,
   summariseMarkdown,
-  validateBaseOutput,
+  validateAuthorOutput,
   validatePrompt,
   validateTitle,
   validateTurnScript,
@@ -68,7 +68,7 @@ async function assertQuota(userId: string) {
     .where(
       and(
         eq(comparisons.authorId, userId),
-        eq(responses.isBase, false),
+        eq(responses.source, 'platform'),
         gte(responses.createdAt, dayStart),
       ),
     );
@@ -87,17 +87,19 @@ export type CreateComparisonInput = {
   /** Upload path: the markdown file and its name. */
   fileName?: string;
   fileText?: string;
-  /** Write path: the Base output, pasted instead of uploaded. */
-  baseOutput?: string;
+  /** Write path: the author-supplied reply, pasted instead of uploaded. */
+  authorOutput?: string;
   /**
-   * Multi-Turn path: one Prompt and one Base reply per Turn. The import form
-   * (ticket 21) will build this; the service accepts it now so a Replay can be
-   * created and exercised end to end.
+   * Multi-Turn path: one Prompt and one author-supplied reply per Turn. The
+   * import form builds this; the service accepts it so a Replay can be created
+   * and exercised end to end.
    */
   turns?: ConversationTurnInput[];
-  baseModelId: string;
-  prompt: string;
+  /** The full ordered peer set: two to four Models. */
   modelIds: string[];
+  /** The Model whose replies the Author supplied, when one did. */
+  authorModelId?: string;
+  prompt: string;
   title: string;
   categories: string[];
   effort: number;
@@ -139,7 +141,7 @@ function resolveConversation(input: CreateComparisonInput): ResolvedConversation
         : [
             {
               prompt: input.prompt || imported.prompt || imported.turns[0]?.prompt || '',
-              baseOutput: imported.turns[0]!.baseOutput,
+              authorOutput: imported.turns[0]!.authorOutput,
             },
           ];
     return {
@@ -149,8 +151,15 @@ function resolveConversation(input: CreateComparisonInput): ResolvedConversation
     };
   }
 
+  const supplied = input.authorOutput ?? '';
   return {
-    turns: [{ prompt: '', baseOutput: validateBaseOutput(input.baseOutput ?? '') }],
+    turns: [
+      {
+        prompt: '',
+        authorOutput:
+          input.authorModelId || supplied ? validateAuthorOutput(supplied) : '',
+      },
+    ],
     prompt: null,
     titleFromFile: null,
   };
@@ -174,12 +183,14 @@ export async function createComparison(
   await assertQuota(input.authorId);
   await assertWithinSpendCap();
 
+  const authorModelId = input.authorModelId?.trim() || null;
   const conversation = resolveConversation(input);
   const conversationTurns = validateTurnScript(
     withHeadlinePrompt(
       conversation.turns,
       input.prompt || conversation.prompt || conversation.turns[0]?.prompt || '',
     ),
+    { requireAuthorOutput: Boolean(authorModelId) },
   );
   const prompt = conversationTurns[0]!.prompt;
   const title = validateTitle(
@@ -190,42 +201,69 @@ export async function createComparison(
   );
   const selection = await resolveCategorySelection(input.categories);
   const effort = clampEffort(input.effort);
-  const challengerIds = [...new Set(input.modelIds)];
-  const maxChallengers = resolveMaxChallengers(process.env.MAX_CHALLENGERS);
-
-  if (!challengerIds.length) {
-    throw conflict('no_challengers', 'Choose at least one model to compare against.');
+  // The submitted order is what a reader sees. Duplicates are rejected rather
+  // than silently collapsed, so the client and server agree on the peer set.
+  if (new Set(input.modelIds).size !== input.modelIds.length) {
+    throw conflict('duplicate_models', 'Each model can only appear once.');
   }
-  if (challengerIds.length > maxChallengers) {
+  const modelIds = input.modelIds;
+  const maxModels = resolveMaxModels(process.env.MAX_MODELS);
+  const authorSources = [input.fileText, input.turns, input.authorOutput].filter(
+    (value) => value !== undefined,
+  ).length;
+  const hasAuthorContent =
+    input.fileText !== undefined ||
+    Boolean((input.authorOutput ?? '').trim()) ||
+    (input.turns ?? []).some((turn) => Boolean(turn.authorOutput.trim()));
+
+  if (authorSources > 1) {
     throw conflict(
-      'too_many_challengers',
-      `You can compare against at most ${maxChallengers} models.`,
+      'author_output_conflict',
+      'Provide a file, a pasted reply, or a turn script — not more than one.',
     );
   }
-  if (challengerIds.includes(input.baseModelId)) {
-    throw conflict('base_in_challengers', 'The base model cannot also be a challenger.');
+  if (modelIds.length < MIN_MODELS) {
+    throw conflict(
+      'too_few_models',
+      `Choose at least ${MIN_MODELS} models to compare.`,
+    );
+  }
+  if (modelIds.length > maxModels) {
+    throw conflict(
+      'too_many_models',
+      `You can compare at most ${maxModels} models.`,
+    );
+  }
+  if (authorModelId && !modelIds.includes(authorModelId)) {
+    throw conflict(
+      'author_model_not_selected',
+      'The author-supplied model must be one of the selected models.',
+    );
+  }
+  if (!authorModelId && hasAuthorContent) {
+    throw conflict(
+      'author_model_required',
+      'Choose which model supplied the replies you pasted or uploaded.',
+    );
   }
 
   const modelRows = await db
     .select()
     .from(models)
-    .where(inArray(models.id, [input.baseModelId, ...challengerIds]));
+    .where(inArray(models.id, modelIds));
   const modelMap = new Map(modelRows.map((row) => [row.id, row]));
-  if (!modelMap.get(input.baseModelId)?.enabled) {
-    throw conflict('invalid_base_model', 'That base model is not available.');
-  }
-  if (challengerIds.some((id) => !modelMap.get(id)?.enabled)) {
-    throw conflict('invalid_challenger', 'One of those models is not available.');
+  if (modelIds.some((id) => !modelMap.get(id)?.enabled)) {
+    throw conflict('invalid_model', 'One of those models is not available.');
   }
 
   const comparisonId = uuidv7();
   const jobId = uuidv7();
   const turnIds = conversationTurns.map(() => uuidv7());
-  const baseResponseIds = conversationTurns.map(() => uuidv7());
-  // One Response per Challenger per Turn. Only the first Turn of each Replay is
-  // enqueued; a successful Run enqueues its own next Turn, so Challengers run in
-  // parallel while each Replay stays in order.
-  const challengerResponseIds = challengerIds.map(() =>
+  // One Response per Model per Turn. Only the first Turn of each generated
+  // Model is enqueued; a successful Run enqueues its own next Turn, so the
+  // platform Models run in parallel while each Replay stays in order.
+  const platformModelIds = modelIds.filter((id) => id !== authorModelId);
+  const platformResponseIds = platformModelIds.map(() =>
     conversationTurns.map(() => uuidv7()),
   );
 
@@ -238,7 +276,6 @@ export async function createComparison(
       prompt,
       pendingCategories: selection.refs.map((category) => category.name),
       effort,
-      baseModelId: input.baseModelId,
       status: 'generating',
     });
 
@@ -257,30 +294,35 @@ export async function createComparison(
       })),
     );
 
-    await tx.insert(responses).values(
-      conversationTurns.map((turn, position) => ({
-        id: baseResponseIds[position]!,
-        comparisonId,
-        turnId: turnIds[position]!,
-        modelId: input.baseModelId,
-        isBase: true,
-        contentMd: turn.baseOutput,
-        tokens: estimateTokens(turn.baseOutput),
-        latencyMs: 0,
-        status: 'done' as const,
-        finishedAt: new Date(),
-      })),
-    );
+    const authorPosition = authorModelId ? modelIds.indexOf(authorModelId) : -1;
+    if (authorModelId) {
+      await tx.insert(responses).values(
+        conversationTurns.map((turn, position) => ({
+          id: uuidv7(),
+          comparisonId,
+          turnId: turnIds[position]!,
+          modelId: authorModelId,
+          source: 'author' as const,
+          modelPosition: authorPosition,
+          contentMd: turn.authorOutput,
+          tokens: estimateTokens(turn.authorOutput),
+          latencyMs: 0,
+          status: 'done' as const,
+          finishedAt: new Date(),
+        })),
+      );
+    }
 
     await tx.insert(responses).values(
-      challengerIds.flatMap((modelId, modelIndex) =>
+      platformModelIds.flatMap((modelId, modelIndex) =>
         conversationTurns.map((_turn, position) => ({
-          id: challengerResponseIds[modelIndex]![position]!,
+          id: platformResponseIds[modelIndex]![position]!,
           comparisonId,
           turnId: turnIds[position]!,
           jobId,
           modelId,
-          isBase: false,
+          source: 'platform' as const,
+          modelPosition: modelIds.indexOf(modelId),
           status: 'queued' as const,
         })),
       ),
@@ -290,11 +332,15 @@ export async function createComparison(
   await logJobEvent({
     jobId,
     kind: 'job.scheduled',
-    payload: { comparisonId, models: challengerIds, turns: conversationTurns.length },
+    payload: {
+      comparisonId,
+      models: platformModelIds,
+      turns: conversationTurns.length,
+    },
   });
 
   await Promise.all(
-    challengerResponseIds.map((responseIds) => enqueueRun(responseIds[0]!)),
+    platformResponseIds.map((responseIds) => enqueueRun(responseIds[0]!)),
   );
 
   return { id: comparisonId, jobId, title };
@@ -326,13 +372,15 @@ export async function publishComparison(id: string, userId: string): Promise<Com
     .where(
       and(
         eq(responses.comparisonId, id),
-        eq(responses.isBase, false),
         eq(responses.status, 'done'),
       ),
     );
 
-  if (Number(doneRow?.total ?? 0) < 1) {
-    throw conflict('no_done_responses', 'At least one challenger response is required.');
+  if (Number(doneRow?.total ?? 0) < 2) {
+    throw conflict(
+      'not_enough_responses',
+      'Publishing needs at least two finished responses.',
+    );
   }
 
   const published = await db.transaction(async (tx) => {
@@ -446,12 +494,12 @@ export type AddModelResult = {
   /** The first Turn's Response; later Turns are queued behind it. */
   responseId: string;
   turnCount: number;
-  /** Turns × the one new Challenger. */
+  /** Turns × the one new Model. */
   estimatedCalls: number;
   responses: Array<{ id: string; turnId: string; position: number }>;
 };
 
-export async function addModelToComparison(
+export async function addModel(
   comparisonId: string,
   modelId: string,
   userId: string,
@@ -463,46 +511,43 @@ export async function addModelToComparison(
   if (row.status !== 'ready' && row.status !== 'published') {
     throw conflict('not_ready', 'Wait for the current job before adding a model.');
   }
-  if (modelId === row.baseModelId) {
-    throw conflict('base_model', 'The base model is already part of this comparison.');
-  }
 
   const [model] = await db.select().from(models).where(eq(models.id, modelId)).limit(1);
   if (!model?.enabled) throw conflict('invalid_model', 'That model is not available.');
 
-  const maxChallengers = resolveMaxChallengers(process.env.MAX_CHALLENGERS);
-  const challengerRows = await db
-    .select({ modelId: responses.modelId })
+  const existingRows = await db
+    .select({
+      modelId: responses.modelId,
+      status: responses.status,
+      modelPosition: responses.modelPosition,
+    })
     .from(responses)
-    .where(
-      and(
-        eq(responses.comparisonId, comparisonId),
-        eq(responses.isBase, false),
-        // A dismissed (skipped) Run is no longer a Challenger; it must not hold
-        // one of the four slots open forever. Its model still counts as used
-        // for the duplicate check below.
-        ne(responses.status, 'skipped'),
-      ),
-    );
-  // A Replay has one Response per Turn; the cap counts Challengers, not Turns.
-  const challengerCount = new Set(challengerRows.map((row) => row.modelId)).size;
-  if (challengerCount >= maxChallengers) {
+    .where(eq(responses.comparisonId, comparisonId));
+
+  // A Model already present in any Turn — including the author-supplied Model —
+  // cannot be added again.
+  if (existingRows.some((existing) => existing.modelId === modelId)) {
+    throw conflict('model_exists', 'That model is already part of this comparison.');
+  }
+
+  // A dismissed (skipped) Replay no longer occupies a slot, but its Model stays
+  // used for the duplicate check above. The author-supplied Model counts.
+  const maxModels = resolveMaxModels(process.env.MAX_MODELS);
+  const slotsUsed = new Set(
+    existingRows
+      .filter((existing) => existing.status !== 'skipped')
+      .map((existing) => existing.modelId),
+  ).size;
+  if (slotsUsed >= maxModels) {
     throw conflict(
-      'too_many_challengers',
-      `A comparison can hold at most ${maxChallengers} challengers.`,
+      'too_many_models',
+      `A comparison can hold at most ${maxModels} models.`,
     );
   }
 
-  const [existing] = await db
-    .select({ id: responses.id })
-    .from(responses)
-    .where(and(eq(responses.comparisonId, comparisonId), eq(responses.modelId, modelId)))
-    .limit(1);
-  if (existing) throw conflict('model_exists', 'That model already has a response here.');
-
-  // An added Challenger replays the whole stored Conversation: one queued
-  // Response per Turn, with only the first Turn enqueued. A successful Turn
-  // enqueues its own successor, exactly as a creation-time Replay does.
+  // An added Model replays the whole stored Conversation: one queued Response
+  // per Turn, with only the first Turn enqueued. A successful Turn enqueues its
+  // own successor, exactly as a creation-time Replay does.
   const turnRows = await db
     .select({ id: turns.id, position: turns.position })
     .from(turns)
@@ -512,6 +557,9 @@ export async function addModelToComparison(
     throw conflict('no_turns', 'That comparison has no turns to compare.');
   }
 
+  const modelPosition =
+    existingRows.reduce((highest, existing) => Math.max(highest, existing.modelPosition), -1) +
+    1;
   const jobId = uuidv7();
   const responseIds = turnRows.map(() => uuidv7());
   const newResponses = turnRows.map((turn, index) => ({
@@ -529,7 +577,8 @@ export async function addModelToComparison(
         turnId: response.turnId,
         jobId,
         modelId,
-        isBase: false,
+        source: 'platform' as const,
+        modelPosition,
         status: 'queued' as const,
       })),
     );
@@ -560,7 +609,7 @@ export async function retryRun(responseId: string, userId: string) {
     .from(responses)
     .where(eq(responses.id, responseId))
     .limit(1);
-  if (!response || response.isBase) throw notFound('Response not found.');
+  if (!response || response.source === 'author') throw notFound('Response not found.');
   const comparison = await requireOwnedComparison(response.comparisonId, userId);
   if (response.status !== 'failed') {
     throw conflict('not_failed', 'Only a failed response can be retried.');
@@ -604,14 +653,14 @@ export async function skipRun(responseId: string, userId: string) {
     .from(responses)
     .where(eq(responses.id, responseId))
     .limit(1);
-  if (!response || response.isBase) throw notFound('Response not found.');
+  if (!response || response.source === 'author') throw notFound('Response not found.');
   await requireOwnedComparison(response.comparisonId, userId);
   if (response.status !== 'failed' && response.status !== 'queued') {
     throw conflict('not_skippable', 'That response cannot be skipped now.');
   }
 
-  // Skipping stops this Challenger's Replay: every later Queued Turn is
-  // skipped too, so the transcript never answers a conversation that stopped.
+  // Skipping stops this Model's Replay: every later Queued Turn is skipped too,
+  // so the transcript never answers a conversation that stopped.
   await stopReplayAt(response);
 
   if (response.jobId) await finalizeJob(response.jobId);

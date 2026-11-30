@@ -44,12 +44,12 @@ export function ComparisonView(props: ComparisonPageData) {
   const {
     comparison,
     author,
-    baseModel,
+    authorModel,
     responses,
     annotations: initialAnnotations,
     comments: initialComments,
     models,
-    maxChallengers,
+    maxModels,
     currentUserId,
     viewerSignedIn,
     viewerSuspended,
@@ -88,31 +88,45 @@ export function ComparisonView(props: ComparisonPageData) {
     return [...byPosition.values()].sort((left, right) => left.position - right.position);
   }, [responseList]);
   const multiTurn = turns.length > 1;
-  const challengers = useMemo(() => {
+  const visibleModels = useMemo(() => {
     const bySlug = new Map<string, ComparisonResponseView>();
-    // A Model becomes public once it has a finished Turn. From then on its whole
-    // Replay is visible, so pending and failed Turns can drive the tab's state.
+    // A generated Model becomes public once it has a finished Turn. From then on
+    // its whole Replay is visible, so pending and failed Turns can drive the
+    // picker's state. An author-supplied Model is always visible.
     const publicSlugs = new Set(
       responseList
-        .filter((item) => !item.isBase && item.status === 'done')
+        .filter((item) => item.source !== 'author' && item.status === 'done')
         .map((item) => item.model.slug),
     );
     const rank = (status: ComparisonResponseView['status']) =>
       status === 'failed' ? 4 : isPendingResponse(status) ? 3 : status === 'done' ? 2 : 1;
-    for (const response of [...responseList]
-      .filter((item) => !item.isBase)
-      .sort((left, right) => left.turn.position - right.turn.position)) {
-      if (!isAuthor && !publicSlugs.has(response.model.slug)) continue;
+    for (const response of [...responseList].sort(
+      (left, right) => left.modelPosition - right.modelPosition,
+    )) {
+      if (response.source !== 'author' && !isAuthor && !publicSlugs.has(response.model.slug)) {
+        continue;
+      }
       const existing = bySlug.get(response.model.slug);
       if (!existing || rank(response.status) > rank(existing.status)) {
         bySlug.set(response.model.slug, response);
       }
     }
-    return [...bySlug.values()];
+    return [...bySlug.values()].sort(
+      (left, right) => left.modelPosition - right.modelPosition,
+    );
   }, [responseList, isAuthor]);
-  const challengerTotal = new Set(
+  // The left column is the first visible Model; the right is the reader's
+  // `?model` selection or the second visible Model.
+  const leftModel = visibleModels[0] ?? null;
+  const rightOptions = useMemo(
+    () => visibleModels.filter((response) => response.model.slug !== leftModel?.model.slug),
+    [visibleModels, leftModel?.model.slug],
+  );
+  // A Model with no finished Turn and every Turn skipped is no longer holding a
+  // slot; the author-supplied Model always does.
+  const usedModelCount = new Set(
     responseList
-      .filter((response) => !response.isBase && response.status !== 'skipped')
+      .filter((response) => response.status !== 'skipped')
       .map((response) => response.model.slug),
   ).size;
   // A newly added Replay streams into the published Comparison: its model is
@@ -124,13 +138,13 @@ export function ComparisonView(props: ComparisonPageData) {
       }),
     [responseList, isAuthor],
   );
-  const atCap = challengerTotal >= maxChallengers;
+  const atCap = usedModelCount >= maxModels;
   // The Add affordance belongs to published Comparisons; a ready draft still
   // goes through the Job page to publish.
   const canAdd = isAuthor && comparison.status === 'published';
   const initialSlug =
-    challengers.find((response) => response.model.slug === initialModel)?.model.slug ??
-    challengers[0]?.model.slug ??
+    rightOptions.find((response) => response.model.slug === initialModel)?.model.slug ??
+    rightOptions[0]?.model.slug ??
     null;
 
   const [activeSlug, setActiveSlug] = useState<string | null>(initialSlug);
@@ -163,12 +177,12 @@ export function ComparisonView(props: ComparisonPageData) {
     }
   }, []);
 
-  const active = challengers.find((response) => response.model.slug === activeSlug) ?? null;
+  const active = visibleModels.find((response) => response.model.slug === activeSlug) ?? null;
   const activeStoppedAt = active
     ? ([...responseList]
         .filter(
           (response) =>
-            !response.isBase &&
+            response.source === 'platform' &&
             response.model.slug === active.model.slug &&
             response.status === 'skipped',
         )
@@ -285,11 +299,8 @@ export function ComparisonView(props: ComparisonPageData) {
     [responseList],
   );
   const availableModels = useMemo(
-    () =>
-      models.filter(
-        (model) => model.slug !== baseModel.slug && !usedModelSlugs.has(model.slug),
-      ),
-    [baseModel.slug, models, usedModelSlugs],
+    () => models.filter((model) => !usedModelSlugs.has(model.slug)),
+    [models, usedModelSlugs],
   );
   const pendingJobKey = useMemo(
     () =>
@@ -298,7 +309,7 @@ export function ComparisonView(props: ComparisonPageData) {
           responseList
             .filter(
               (response) =>
-                !response.isBase &&
+                response.source === 'platform' &&
                 isPendingResponse(response.status) &&
                 response.jobId,
             )
@@ -372,7 +383,7 @@ export function ComparisonView(props: ComparisonPageData) {
     }
   }, [comparison.id]);
 
-  // An added Challenger reuses the Job event stream: one connection per Job
+  // An added Model reuses the Job event stream: one connection per Job
   // that still has a pending Run. Last-Event-ID replay covers reloads.
   useEffect(() => {
     if (!isAuthor || !pendingJobKey) return;
@@ -760,7 +771,7 @@ export function ComparisonView(props: ComparisonPageData) {
     }
   };
 
-  const addChallenger = async (model: AddableModel) => {
+  const addModelToView = async (model: AddableModel) => {
     if (addingModelId || atCap) return;
     setAddingModelId(model.id);
     setAddError(null);
@@ -793,10 +804,13 @@ export function ComparisonView(props: ComparisonPageData) {
       const turnByPosition = new Map(
         responseList.map((item) => [item.turn.position, item.turn]),
       );
+      const nextPosition =
+        Math.max(-1, ...responseList.map((item) => item.modelPosition)) + 1;
       const queuedViews: ComparisonResponseView[] = payload.responses.map((entry) => ({
         id: entry.id,
         jobId: payload.jobId!,
-        isBase: false,
+        source: 'platform',
+        modelPosition: nextPosition,
         contentMd: '',
         tokens: 0,
         latencyMs: null,
@@ -853,7 +867,7 @@ export function ComparisonView(props: ComparisonPageData) {
           ),
         );
       } else {
-        // Skipping stops the Challenger here: this Turn and every later Turn of
+        // Skipping stops the Model here: this Turn and every later Turn of
         // the same model become skipped, matching the server's cascade.
         setResponseList((current) =>
           current.map((item) =>
@@ -873,7 +887,7 @@ export function ComparisonView(props: ComparisonPageData) {
           );
           if (keptEarlierTurn) return current;
           const fallback = responseList.find(
-            (item) => !item.isBase && item.status === 'done',
+            (item) => item.model.slug !== leftModel?.model.slug && item.status === 'done',
           );
           return fallback?.model.slug ?? null;
         });
@@ -988,7 +1002,7 @@ export function ComparisonView(props: ComparisonPageData) {
               turns={turns}
               multiTurn={multiTurn}
               responseList={responseList}
-              baseModel={baseModel}
+              leftModel={leftModel?.model ?? null}
               annOn={annOn}
               kind={kind}
               annotations={visibleAnnotations}
@@ -1003,7 +1017,7 @@ export function ComparisonView(props: ComparisonPageData) {
               onCopyResponse={(response) => void copyResponse(response)}
               picker={{
                 active,
-                challengers,
+                responses: rightOptions,
                 replayInProgress,
                 canAdd,
                 atCap,
@@ -1017,7 +1031,7 @@ export function ComparisonView(props: ComparisonPageData) {
                   if (open) setAddError(null);
                 },
                 onSwitch: switchTab,
-                onAdd: (model) => void addChallenger(model),
+                onAdd: (model) => void addModelToView(model),
               }}
             />
           </div>
@@ -1069,8 +1083,7 @@ export function ComparisonView(props: ComparisonPageData) {
         <Discussion
           comparisonId={comparison.id}
           initialComments={initialComments}
-          baseModel={baseModel}
-          challengers={challengers}
+          visibleModels={visibleModels}
           models={models}
           currentUserId={currentUserId}
           canWrite={canWrite}

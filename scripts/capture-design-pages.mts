@@ -267,7 +267,7 @@ async function fillNewComparison(page: Page) {
   });
 
   // Wait for the import to finish and the front-matter model to be selected
-  // before touching the challenger tiles, otherwise the clicks race the parse.
+  // before touching the Model tiles, otherwise the clicks race the parse.
   await page.getByRole('button', { name: 'Replace' }).waitFor();
   // The redesign uses a listbox button rather than a native select, so wait for
   // the front-matter model to appear on its trigger instead.

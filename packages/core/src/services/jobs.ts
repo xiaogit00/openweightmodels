@@ -81,9 +81,9 @@ export async function recordRunStatus(
 }
 
 /**
- * The message array for one Turn of one Challenger's Replay: every user message
- * up to this Turn, interleaved with that Model's own earlier replies. The Base
- * model's replies and reasoning content are never included.
+ * The message array for one Turn of one generated Model's Replay: every user
+ * message up to this Turn, interleaved with that Model's own earlier replies.
+ * No other Model's replies or reasoning content are ever included.
  *
  * Returns null when an earlier Turn is not finished yet; a worker must not run
  * a Turn out of order.
@@ -166,9 +166,9 @@ async function enqueueNextTurn(response: { comparisonId: string; modelId: string
 }
 
 /**
- * Stop one Challenger's Replay at a Turn: every queued or failed Turn from
- * here on becomes skipped, and the Job can settle without answers to a
- * conversation that did not happen.
+ * Stop one Model's Replay at a Turn: every queued or failed Turn from here on
+ * becomes skipped, and the Job can settle without answers to a conversation
+ * that did not happen.
  */
 export async function stopReplayAt(response: {
   comparisonId: string;
@@ -209,7 +209,7 @@ export async function processRun(responseId: string) {
     .where(eq(responses.id, responseId))
     .limit(1);
 
-  if (!response || response.isBase) return;
+  if (!response || response.source === 'author') return;
 
   const [comparison] = await db
     .select()
@@ -406,8 +406,8 @@ export async function processRun(responseId: string) {
 
     logJobMetric('finished', runContext);
 
-    // Continue this Challenger's Replay in Turn order. Other Challengers are
-    // already running independently.
+    // Continue this Model's Replay in Turn order. Other Models are already
+    // running independently.
     await enqueueNextTurn(response);
   } catch (error) {
     const message = errorMessage(error);
@@ -459,7 +459,7 @@ export async function finalizeJob(jobId: string) {
     const runs = await tx
       .select({ status: responses.status })
       .from(responses)
-      .where(and(eq(responses.jobId, jobId), eq(responses.isBase, false)));
+      .where(and(eq(responses.jobId, jobId), eq(responses.source, 'platform')));
 
     if (runs.some((run) => run.status !== 'done' && run.status !== 'skipped')) {
       await tx.update(jobs).set({ status: 'running' }).where(eq(jobs.id, jobId));
@@ -521,7 +521,7 @@ export async function finalizeJob(jobId: string) {
       .where(eq(users.id, comparison.authorId))
       .limit(1);
     // The Board needs the settled card, not just a ticker line: an added
-    // Challenger changes the model list and snippets of a live card.
+    // Model changes the model list and snippets of a live card.
     const card = await getCardById(comparison.id);
     await logActivity({
       kind: 'run.finished',

@@ -85,7 +85,7 @@ export function EditComparisonClient({
             Edit details
           </h1>
           <span className="max-w-[600px] text-[14.5px] font-normal leading-[1.6] text-neutral-300">
-            The prompt, Base output and Responses stay frozen. Title, Categories and
+            The prompt, author-supplied replies and generated Responses stay frozen. Title, Categories and
             Effort are yours to change.
           </span>
         </div>

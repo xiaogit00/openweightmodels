@@ -113,7 +113,7 @@ export default async function ExportGuidePage() {
                 <Link href="/new" className="font-medium text-accent-300 hover:text-accent-200">
                   New comparison
                 </Link>
-                , drop the downloaded file into the base-output step. Check every
+                , drop the downloaded file into the reply step. Check every
                 turn in the confirmation before you schedule the comparison.
               </Step>
             </ol>
@@ -153,7 +153,7 @@ export default async function ExportGuidePage() {
             <p>
               A plain markdown file, or one with <code className="font-mono text-[12px]">prompt:</code>{' '}
               front-matter, still works as a one-turn comparison. Those formats have
-              no turn boundaries, so the whole body becomes the Base output.
+              no turn boundaries, so the whole body becomes the author-supplied reply.
             </p>
           </section>
 

@@ -260,7 +260,7 @@ describe.skipIf(!available)('hiding reported content', () => {
     try {
       const annotation = await createAnnotation({
         userId: fixture.userId,
-        responseId: fixture.baseResponseId,
+        responseId: fixture.authorResponseId,
         kind: 'bug',
         startOffset: 0,
         endOffset: 13,
@@ -390,7 +390,7 @@ describe.skipIf(!available)('suspension', () => {
         await errorCode(() =>
           createAnnotation({
             userId: author,
-            responseId: fixture.baseResponseId,
+            responseId: fixture.authorResponseId,
             kind: 'bug',
             startOffset: 0,
             endOffset: 5,
@@ -417,9 +417,9 @@ describe.skipIf(!available)('suspension', () => {
             authorId: author,
             fileName: 'suspended.md',
             fileText: 'A base answer.',
-            baseModelId: fixture.baseModelId,
+            authorModelId: fixture.authorModelId,
             prompt: 'A prompt.',
-            modelIds: [fixture.challengerModelIds[0]!],
+            modelIds: [fixture.generatedModelIds[0]!],
             title: 'Blocked while suspended',
             categories: ['Coding'],
             effort: 1,

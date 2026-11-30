@@ -30,7 +30,7 @@ import {
 
 export type ModelPickerProps = {
   active: ComparisonResponseView | null;
-  challengers: ComparisonResponseView[];
+  responses: ComparisonResponseView[];
   replayInProgress: ReadonlySet<string>;
   canAdd: boolean;
   atCap: boolean;
@@ -58,13 +58,13 @@ function activeMeta(active: ComparisonResponseView | null): string {
 }
 
 /**
- * The right card header: the active Challenger, a picker menu listing every
+ * The right card header: the active Model, a picker menu listing every
  * Response, and the models that can still be added. The menu is a Radix portal
  * so a sticky header never clips it.
  */
 export function ModelPicker({
   active,
-  challengers,
+  responses,
   replayInProgress,
   canAdd,
   atCap,
@@ -214,7 +214,7 @@ export function ModelPicker({
               <>
                 <MicroLabel className="px-2 pb-1 pt-1.5">Responses</MicroLabel>
                 <div className="flex flex-col gap-0.5">
-                  {challengers.map((response) => {
+                  {responses.map((response) => {
                     const isActive = response.model.slug === active?.model.slug;
                     const rowPending = isPendingResponse(response.status);
                     const inProgress = replayInProgress.has(response.model.slug);
@@ -222,7 +222,7 @@ export function ModelPicker({
                       <button
                         key={response.model.slug}
                         type="button"
-                        data-challenger-tab={response.model.slug}
+                        data-model-tab={response.model.slug}
                         aria-current={isActive ? 'true' : undefined}
                         aria-label={
                           response.status === 'failed'
@@ -273,9 +273,9 @@ export function ModelPicker({
                       </button>
                     );
                   })}
-                  {challengers.length === 0 && (
+                  {responses.length === 0 && (
                     <span className="px-2 py-1 text-[12.5px] text-neutral-500">
-                      No challenger responses
+                      No model responses
                     </span>
                   )}
                 </div>
@@ -382,7 +382,7 @@ export function ModelPicker({
         </span>
       )}
       <span className="hidden shrink-0 whitespace-nowrap text-[12px] text-neutral-400 min-[560px]:inline">
-        {challengers.length} {challengers.length === 1 ? 'response' : 'responses'}
+        {responses.length} {responses.length === 1 ? 'response' : 'responses'}
       </span>
       <div className="flex-1" />
       {replayInProgress.size > 0 && (

@@ -97,7 +97,7 @@ describe.skipIf(!available)('account deletion', () => {
       // Its Annotation, with a thread message from someone else.
       const annotation = await createAnnotation({
         userId: author.id,
-        responseId: other.baseResponseId,
+        responseId: other.authorResponseId,
         kind: 'bug',
         startOffset: 0,
         endOffset: 4,
@@ -379,7 +379,7 @@ describe.skipIf(!available)('account export', () => {
       });
       const annotation = await createAnnotation({
         userId: author.id,
-        responseId: other.baseResponseId,
+        responseId: other.authorResponseId,
         kind: 'question',
         startOffset: 0,
         endOffset: 4,
@@ -397,7 +397,7 @@ describe.skipIf(!available)('account export', () => {
       // The account's own reply in someone else's Annotation thread.
       const readerAnnotation = await createAnnotation({
         userId: reader.id,
-        responseId: other.baseResponseId,
+        responseId: other.authorResponseId,
         kind: 'good',
         startOffset: 6,
         endOffset: 10,
@@ -429,8 +429,11 @@ describe.skipIf(!available)('account export', () => {
       expect(data.comparisons.map((comparison) => comparison.id)).toEqual([
         published.comparisonId,
       ]);
-      expect(data.comparisons[0]?.base?.contentMd).toContain('base answer');
-      expect(data.comparisons[0]?.responses).toHaveLength(1);
+      const authorResponse = data.comparisons[0]?.responses.find(
+        (response) => response.source === 'author',
+      );
+      expect(authorResponse?.contentMd).toContain('base answer');
+      expect(data.comparisons[0]?.responses).toHaveLength(2);
 
       expect(data.comments.map((comment) => comment.id)).toEqual([authorComment.id]);
       expect(data.comments[0]?.body).toBe('Exported comment body.');

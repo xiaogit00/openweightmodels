@@ -126,7 +126,7 @@ variables:
 | `OWM_ALARM_EMAIL` | yes | — | Named owner for CloudWatch and budget alarms; the SNS email subscription |
 | `OWM_MONTHLY_BUDGET_USD` | no | `200` | AWS infrastructure budget (not model spend) |
 | `OWM_MONTHLY_SPEND_CAP_USD` | no | `100` | Absolute provider-spend ceiling per UTC month; `0` is rejected in staging |
-| `OWM_WEB_SEARCH` | no | `false` | Set `true` to run OpenRouter's web plugin before each challenger call; billed per search result |
+| `OWM_WEB_SEARCH` | no | `false` | Set `true` to run OpenRouter's web plugin before each model call; billed per search result |
 | `OWM_WEB_SEARCH_MAX_RESULTS` | no | `5` | Search results per call when `OWM_WEB_SEARCH` is on |
 | `OWM_SENTRY_DSN` | no | unset | Sentry-compatible error tracker; unset writes structured errors to logs only |
 | `OWM_GITHUB_REPO` | for `deploy:ci` | — | `owner/repository` allowed to assume the deploy role |
@@ -291,7 +291,7 @@ access.
 - [ ] Sign-in sends a magic link through SES. In the sandbox, use a verified
       address; the link is single-use and returns to the staging hostname.
 - [ ] First sign-in claims a handle and the session survives a reload.
-- [ ] Upload a file, pick a Base model and one Challenger, schedule, and watch
+- [ ] Upload a file, pick a Base model and one Model, schedule, and watch
       the Job update live with real provider tokens and latency.
 - [ ] Publish, confirm the card appears on the Board, open it, annotate, reply
       and vote.

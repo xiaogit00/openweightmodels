@@ -156,9 +156,9 @@ test('owner retags and deletes an Annotation and tombstones a thread message', a
   const bundleResponse = await page.request.get(`/api/comparisons/${comparisonId}`);
   expect(bundleResponse.ok()).toBeTruthy();
   const bundle = (await bundleResponse.json()) as {
-    responses: Array<{ response: { id: string; isBase: boolean } }>;
+    responses: Array<{ response: { id: string; source: 'author' | 'platform' } }>;
   };
-  const baseResponseId = bundle.responses.find((entry) => entry.response.isBase)?.response.id;
+  const baseResponseId = bundle.responses.find((entry) => entry.response.source === 'author')?.response.id;
   expect(baseResponseId).toBeTruthy();
 
   const created = await page.request.post('/api/annotations', {

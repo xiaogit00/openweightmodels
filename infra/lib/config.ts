@@ -74,7 +74,7 @@ export type DeploymentConfig = {
   monthlyBudgetUsd: number;
   /** Runtime ceiling on provider-reported model spend in USD. `0` disables. */
   monthlySpendCapUsd: number;
-  /** Opt-in OpenRouter server-side web search for every challenger call. */
+  /** Opt-in OpenRouter server-side web search for every Model call. */
   webSearch: boolean;
   /** Search results per call when web search is on. */
   webSearchMaxResults: number;

@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   addAnnotationMessage,
-  addModelToComparison,
+  addModel,
   closeDb,
   closeRedis,
   createAnnotation,
@@ -102,9 +102,9 @@ describe.skipIf(!available)('author-only writes', () => {
     await withFixture({}, async (fixture, stranger) => {
       expect(
         await errorCode(() =>
-          addModelToComparison(
+          addModel(
             fixture.comparisonId,
-            fixture.challengerModelIds[0]!,
+            fixture.generatedModelIds[0]!,
             stranger.id,
           ),
         ),
@@ -133,7 +133,7 @@ describe.skipIf(!available)('author-only writes', () => {
     await withFixture({ comparisonStatus: 'published' }, async (fixture, stranger) => {
       const annotation = await createAnnotation({
         userId: fixture.userId,
-        responseId: fixture.baseResponseId,
+        responseId: fixture.authorResponseId,
         kind: 'bug',
         startOffset: 2,
         endOffset: 6,
@@ -166,7 +166,7 @@ describe.skipIf(!available)('draft visibility', () => {
     await withFixture({ comparisonStatus: 'generating' }, async (fixture, stranger) => {
       const annotation = await createAnnotation({
         userId: fixture.userId,
-        responseId: fixture.baseResponseId,
+        responseId: fixture.authorResponseId,
         kind: 'good',
         startOffset: 0,
         endOffset: 4,
@@ -177,7 +177,7 @@ describe.skipIf(!available)('draft visibility', () => {
         await errorCode(() =>
           createAnnotation({
             userId: stranger.id,
-            responseId: fixture.baseResponseId,
+            responseId: fixture.authorResponseId,
             kind: 'bug',
             startOffset: 7,
             endOffset: 11,
@@ -215,7 +215,7 @@ describe.skipIf(!available)('draft visibility', () => {
 
       const annotation = await createAnnotation({
         userId: stranger.id,
-        responseId: fixture.baseResponseId,
+        responseId: fixture.authorResponseId,
         kind: 'question',
         startOffset: 7,
         endOffset: 13,

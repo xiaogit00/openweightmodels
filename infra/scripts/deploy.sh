@@ -25,7 +25,7 @@
 #   OWM_MONTHLY_BUDGET_USD     AWS infrastructure budget (defaults to 200)
 #   OWM_MONTHLY_SPEND_CAP_USD  provider-spend ceiling (defaults to 100)
 #   OWM_WEB_SEARCH    true to run OpenRouter web search before each reply
-#                     (default false; billed per result, every challenger gets it)
+#                     (default false; billed per result, every Model gets it)
 #   OWM_WEB_SEARCH_MAX_RESULTS  search results per call (defaults to 5)
 #   OWM_SENTRY_DSN    error tracker DSN; unset logs structured errors only
 #   OWM_ALLOW_SEARCH_INDEXING  true to allow crawlers in a public build (default false)

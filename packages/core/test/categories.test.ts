@@ -47,15 +47,15 @@ async function modelPair() {
     .values([
       {
         id: uuidv7(),
-        slug: `cat-base-${suffix}`,
-        displayName: `Category Base ${suffix}`,
+        slug: `cat-author-${suffix}`,
+        displayName: `Category Author ${suffix}`,
         monogram: 'CB',
         provider: 'mock',
       },
       {
         id: uuidv7(),
-        slug: `cat-challenger-${suffix}`,
-        displayName: `Category Challenger ${suffix}`,
+        slug: `cat-generated-${suffix}`,
+        displayName: `Category Generated ${suffix}`,
         monogram: 'CC',
         provider: 'mock',
       },
@@ -65,15 +65,15 @@ async function modelPair() {
 
 async function newDraft(
   authorId: string,
-  modelIds: { base: string; challenger: string },
+  modelIds: { author: string; generated: string },
   categoryNames: string[],
 ) {
   return createComparison({
     authorId,
-    baseOutput: 'The base answer.',
-    baseModelId: modelIds.base,
+    authorOutput: 'The base answer.',
+    authorModelId: modelIds.author,
     prompt: 'Explain the difference between a queue and a stack.',
-    modelIds: [modelIds.challenger],
+    modelIds: [modelIds.author, modelIds.generated],
     title: 'Queue versus stack',
     categories: categoryNames,
     effort: 1,
@@ -88,8 +88,8 @@ async function publishNow(comparisonId: string, authorId: string) {
     .where(eq(comparisons.id, comparisonId));
   await db
     .update(responses)
-    .set({ status: 'done', contentMd: 'A challenger reply.' })
-    .where(and(eq(responses.comparisonId, comparisonId), eq(responses.isBase, false)));
+    .set({ status: 'done', contentMd: 'A generated reply.' })
+    .where(and(eq(responses.comparisonId, comparisonId), eq(responses.source, 'platform')));
   return publishComparison(comparisonId, authorId);
 }
 
@@ -107,14 +107,14 @@ async function removeCategory(slug: string) {
 describe.skipIf(!available)('community Categories', () => {
   it('creates a Category only when its Comparison is published', async () => {
     const author = await createUserFixture({ role: 'admin' });
-    const [base, challenger] = await modelPair();
+    const [authorModel, generatedModel] = await modelPair();
     const niche = `Niche ${tag()}`;
     const nicheSlug = categorySlug(niche);
 
     try {
       const draft = await newDraft(
         author.id,
-        { base: base!.id, challenger: challenger!.id },
+        { author: authorModel!.id, generated: generatedModel!.id },
         ['Coding', niche],
       );
 
@@ -154,20 +154,20 @@ describe.skipIf(!available)('community Categories', () => {
     } finally {
       await author.cleanup();
       await removeCategory(nicheSlug);
-      await getDb().delete(models).where(inArray(models.id, [base!.id, challenger!.id]));
+      await getDb().delete(models).where(inArray(models.id, [authorModel!.id, generatedModel!.id]));
     }
   });
 
   it('leaves nothing behind when a draft is abandoned', async () => {
     const author = await createUserFixture();
-    const [base, challenger] = await modelPair();
+    const [authorModel, generatedModel] = await modelPair();
     const abandoned = `Abandoned ${tag()}`;
     const slug = categorySlug(abandoned);
 
     try {
       const draft = await newDraft(
         author.id,
-        { base: base!.id, challenger: challenger!.id },
+        { author: authorModel!.id, generated: generatedModel!.id },
         [abandoned],
       );
       expect(draft.id).toBeTruthy();
@@ -181,26 +181,26 @@ describe.skipIf(!available)('community Categories', () => {
       expect(row).toBeUndefined();
     } finally {
       await author.cleanup();
-      await getDb().delete(models).where(inArray(models.id, [base!.id, challenger!.id]));
+      await getDb().delete(models).where(inArray(models.id, [authorModel!.id, generatedModel!.id]));
     }
   });
 
   it('reuses a community Category by slug across Comparisons', async () => {
     const first = await createUserFixture();
     const second = await createUserFixture();
-    const [base, challenger] = await modelPair();
+    const [authorModel, generatedModel] = await modelPair();
     const shared = `Shared ${tag()}`;
     const slug = categorySlug(shared);
 
     try {
       const one = await newDraft(
         first.id,
-        { base: base!.id, challenger: challenger!.id },
+        { author: authorModel!.id, generated: generatedModel!.id },
         [shared],
       );
       const two = await newDraft(
         second.id,
-        { base: base!.id, challenger: challenger!.id },
+        { author: authorModel!.id, generated: generatedModel!.id },
         [shared.toUpperCase()],
       );
 
@@ -217,7 +217,7 @@ describe.skipIf(!available)('community Categories', () => {
       await first.cleanup();
       await second.cleanup();
       await removeCategory(slug);
-      await getDb().delete(models).where(inArray(models.id, [base!.id, challenger!.id]));
+      await getDb().delete(models).where(inArray(models.id, [authorModel!.id, generatedModel!.id]));
     }
   });
 
@@ -249,7 +249,7 @@ describe.skipIf(!available)('community Categories', () => {
 
   it('creates on edit only when the Comparison is already public', async () => {
     const author = await createUserFixture();
-    const [base, challenger] = await modelPair();
+    const [authorModel, generatedModel] = await modelPair();
     const draftOnly = `Draft edit ${tag()}`;
     const liveName = `Live edit ${tag()}`;
     const draftSlug = categorySlug(draftOnly);
@@ -258,7 +258,7 @@ describe.skipIf(!available)('community Categories', () => {
     try {
       const draft = await newDraft(
         author.id,
-        { base: base!.id, challenger: challenger!.id },
+        { author: authorModel!.id, generated: generatedModel!.id },
         ['Coding'],
       );
       await expect(
@@ -304,20 +304,20 @@ describe.skipIf(!available)('community Categories', () => {
       await author.cleanup();
       await removeCategory(draftSlug);
       await removeCategory(liveSlug);
-      await getDb().delete(models).where(inArray(models.id, [base!.id, challenger!.id]));
+      await getDb().delete(models).where(inArray(models.id, [authorModel!.id, generatedModel!.id]));
     }
   });
 
   it('keeps a Category at count zero after its last Comparison is unpublished', async () => {
     const author = await createUserFixture();
-    const [base, challenger] = await modelPair();
+    const [authorModel, generatedModel] = await modelPair();
     const name = `Zero ${tag()}`;
     const slug = categorySlug(name);
 
     try {
       const draft = await newDraft(
         author.id,
-        { base: base!.id, challenger: challenger!.id },
+        { author: authorModel!.id, generated: generatedModel!.id },
         [name],
       );
       await publishNow(draft.id, author.id);
@@ -330,13 +330,13 @@ describe.skipIf(!available)('community Categories', () => {
     } finally {
       await author.cleanup();
       await removeCategory(slug);
-      await getDb().delete(models).where(inArray(models.id, [base!.id, challenger!.id]));
+      await getDb().delete(models).where(inArray(models.id, [authorModel!.id, generatedModel!.id]));
     }
   });
 
   it('keeps an unpublished Comparison’s Category edits pending until the next publish', async () => {
     const author = await createUserFixture();
-    const [base, challenger] = await modelPair();
+    const [authorModel, generatedModel] = await modelPair();
     const original = `Original ${tag()}`;
     const replacementName = `Replacement ${tag()}`;
     const originalSlug = categorySlug(original);
@@ -345,7 +345,7 @@ describe.skipIf(!available)('community Categories', () => {
     try {
       const draft = await newDraft(
         author.id,
-        { base: base!.id, challenger: challenger!.id },
+        { author: authorModel!.id, generated: generatedModel!.id },
         [original],
       );
       await publishNow(draft.id, author.id);
@@ -381,7 +381,7 @@ describe.skipIf(!available)('community Categories', () => {
       await author.cleanup();
       await removeCategory(originalSlug);
       await removeCategory(replacementSlug);
-      await getDb().delete(models).where(inArray(models.id, [base!.id, challenger!.id]));
+      await getDb().delete(models).where(inArray(models.id, [authorModel!.id, generatedModel!.id]));
     }
   });
 
@@ -407,7 +407,7 @@ describe.skipIf(!available)('community Categories', () => {
   it('lets an Admin rename and delete a community Category', async () => {
     const admin = await createUserFixture({ role: 'admin' });
     const author = await createUserFixture();
-    const [base, challenger] = await modelPair();
+    const [authorModel, generatedModel] = await modelPair();
     const original = `Rename ${tag()}`;
     const renamed = `Renamed ${tag()}`;
     const originalSlug = categorySlug(original);
@@ -416,7 +416,7 @@ describe.skipIf(!available)('community Categories', () => {
     try {
       const draft = await newDraft(
         author.id,
-        { base: base!.id, challenger: challenger!.id },
+        { author: authorModel!.id, generated: generatedModel!.id },
         [original],
       );
       await publishNow(draft.id, author.id);
@@ -449,7 +449,7 @@ describe.skipIf(!available)('community Categories', () => {
 
       const pendingDraft = await newDraft(
         author.id,
-        { base: base!.id, challenger: challenger!.id },
+        { author: authorModel!.id, generated: generatedModel!.id },
         [renamed],
       );
 
@@ -474,7 +474,7 @@ describe.skipIf(!available)('community Categories', () => {
       await removeCategory(originalSlug);
       await removeCategory(renamedSlug);
       await admin.cleanup();
-      await getDb().delete(models).where(inArray(models.id, [base!.id, challenger!.id]));
+      await getDb().delete(models).where(inArray(models.id, [authorModel!.id, generatedModel!.id]));
     }
   });
 });

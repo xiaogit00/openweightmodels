@@ -57,7 +57,7 @@ describe.skipIf(!available)('Discussion edits and deletes', () => {
       const comment = await createComment({
         userId: fixture.userId,
         comparisonId: fixture.comparisonId,
-        aboutModelId: fixture.baseModelId,
+        aboutModelId: fixture.authorModelId,
         body: '  The original comment.  ',
       });
 
@@ -70,7 +70,7 @@ describe.skipIf(!available)('Discussion edits and deletes', () => {
         body: 'The corrected comment.',
         deletedAt: null,
         author: { id: fixture.userId, handle: fixture.handle },
-        aboutModel: { slug: fixture.baseModelSlug, name: expect.any(String) },
+        aboutModel: { slug: fixture.authorModelSlug, name: expect.any(String) },
         replies: [],
       });
     });
@@ -197,7 +197,7 @@ describe.skipIf(!available)('Annotation edits and deletes', () => {
     await withFixture(async (fixture) => {
       const annotation = await createAnnotation({
         userId: fixture.userId,
-        responseId: fixture.baseResponseId,
+        responseId: fixture.authorResponseId,
         kind: 'bug',
         startOffset: 2,
         endOffset: 6,
@@ -216,7 +216,7 @@ describe.skipIf(!available)('Annotation edits and deletes', () => {
     await withFixture(async (fixture) => {
       const annotation = await createAnnotation({
         userId: fixture.userId,
-        responseId: fixture.baseResponseId,
+        responseId: fixture.authorResponseId,
         kind: 'bug',
         startOffset: 2,
         endOffset: 6,
@@ -269,7 +269,7 @@ describe.skipIf(!available)('Annotation edits and deletes', () => {
       try {
         const annotation = await createAnnotation({
           userId: fixture.userId,
-          responseId: fixture.baseResponseId,
+          responseId: fixture.authorResponseId,
           kind: 'question',
           startOffset: 2,
           endOffset: 6,

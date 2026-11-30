@@ -117,7 +117,7 @@ The critical asymmetry ([plugin docs](https://openrouter.ai/docs/features/web-se
 
 Native-provider coverage, per the server-tool page: OpenAI GPT-4.1/5+, o3/o4-mini; Anthropic Claude 3.5 Haiku, 3.7 Sonnet, 4+; Google Gemini 3+; xAI Grok 4+; all Perplexity models. Older OpenAI models (GPT-4o, GPT-4 Turbo) are **not** native and fall back to Exa on the server-tool path.
 
-**Fairness implication:** if a comparison mixes model families, an omitted `engine` sends some challengers through native search and others through Exa — different result sets, formatting and pricing. Pinning `"engine": "exa"` gives every challenger the same retrieval path.
+**Fairness implication:** if a comparison mixes model families, an omitted `engine` sends some models through native search and others through Exa — different result sets, formatting and pricing. Pinning `"engine": "exa"` gives every model the same retrieval path.
 
 ## 4. The `openrouter:web_search` server tool
 
@@ -268,10 +268,10 @@ As of the docs snapshot, the plugin and `:online` are **deprecated** in favour o
 
 - `webSearchPlugins()` (lines ~61–69) adds `plugins: [{ id: "web", max_results: N }]` only when `OPENROUTER_WEB_SEARCH === 'true'` **and** `model.provider === 'openrouter'`.
 - The request is still a plain `/chat/completions` call with `stream: true` and `stream_options.include_usage`.
-- `MAX_OUTPUT_TOKENS = 16_384` is shared across challengers for fairness (line ~39).
+- `MAX_OUTPUT_TOKENS = 16_384` is shared across models for fairness (line ~39).
 - The SSE parser reads only `choices[0].delta.content`; `delta.reasoning`, `delta.reasoning_details` and `delta.annotations` are ignored.
 
-`packages/core/src/services/jobs.ts` calls `provider.generate()` once per Response. Each turn is a separate provider call, so a multi-turn replay with search enabled performs **one search per turn per challenger**.
+`packages/core/src/services/jobs.ts` calls `provider.generate()` once per Response. Each turn is a separate provider call, so a multi-turn replay with search enabled performs **one search per turn per model**.
 
 ## 12. What we measured in this repo
 
@@ -302,7 +302,7 @@ What this confirms:
 | Only completion tokens stored (`responses.tokens`) | UI understates context cost; search's ~4K prompt tokens are invisible | Store `prompt_tokens` if you want attribution |
 | `engine` not pinned | Mixed native/Exa retrieval if frontier models are added | Add `"engine": "exa"` for a uniform comparison |
 | Plugin is deprecated | Still works; migration path changes behaviour | Plan the server-tool migration separately |
-| Per-model reasoning burn | A reasoning-heavy challenger can hit the shared 16,384 cap and return empty text | Consider a per-model output cap or reasoning budget — but that weakens fairness |
+| Per-model reasoning burn | A reasoning-heavy model can hit the shared 16,384 cap and return empty text | Consider a per-model output cap or reasoning budget — but that weakens fairness |
 
 `packages/core/src/spend.ts` sums `responses.cost_usd` for the monthly cap. If the plugin fee is not in `usage.cost`, the cap under-counts search spend until reconciled from billing.
 

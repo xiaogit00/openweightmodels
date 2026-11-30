@@ -18,7 +18,7 @@ test('write a prompt, paste a reply, schedule and publish a one-Turn Comparison'
     .getByPlaceholder('Write the prompt every model will answer…')
     .fill(prompt);
   await page
-    .getByPlaceholder('Paste what the base model wrote…')
+    .getByPlaceholder('Paste the reply…')
     .fill(reply);
   await page.getByPlaceholder("What's being compared?").fill(title);
 

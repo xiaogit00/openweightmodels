@@ -50,12 +50,12 @@ describe('AI Exporter import', () => {
 
     for (const turn of imported.turns) {
       expect(turn.prompt).not.toContain('message time:');
-      expect(turn.baseOutput).not.toContain('message time:');
+      expect(turn.authorOutput).not.toContain('message time:');
       expect(turn.prompt).not.toContain('From:');
-      expect(turn.baseOutput).not.toContain('From:');
-      expect(turn.baseOutput).not.toContain('Powered by [AI Exporter]');
+      expect(turn.authorOutput).not.toContain('From:');
+      expect(turn.authorOutput).not.toContain('Powered by [AI Exporter]');
     }
-    expect(imported.turns[0]!.baseOutput).toContain(
+    expect(imported.turns[0]!.authorOutput).toContain(
       "You don't need to replace anything — the command is already correct as written.",
     );
   });
@@ -73,7 +73,7 @@ describe('AI Exporter import', () => {
           'The final reply looks cut off, so Turn 6 may end mid-thought. You can still schedule it.',
       },
     ]);
-    expect(imported.turns[5]!.baseOutput).toContain(
+    expect(imported.turns[5]!.authorOutput).toContain(
       'Check whether any node-to-node or node-to-service connections rely on emSign certificates.',
     );
     expect(JSON.stringify(imported)).not.toContain('Powered by [AI Exporter]');
@@ -122,10 +122,10 @@ describe('AI Exporter import', () => {
     expect(imported.turns[0]!.prompt).toContain(
       'message time: this is part of the quoted code',
     );
-    expect(imported.turns[0]!.baseOutput).toBe(
+    expect(imported.turns[0]!.authorOutput).toBe(
       'First paragraph.\n\n---\n\nSecond paragraph keeps the rule above.',
     );
-    expect(imported.turns[0]!.baseOutput).not.toContain('Powered by');
+    expect(imported.turns[0]!.authorOutput).not.toContain('Powered by');
   });
 
   it('merges adjacent user messages into one Turn and says so', () => {
@@ -145,7 +145,7 @@ describe('AI Exporter import', () => {
     expect(imported.turns).toEqual([
       {
         prompt: 'First half of my question.\n\nSecond half, sent by mistake.',
-        baseOutput: 'One answer.',
+        authorOutput: 'One answer.',
       },
     ]);
     expect(imported.warnings).toEqual([
@@ -220,7 +220,7 @@ describe('AI Exporter import', () => {
       format: 'front-matter',
       prompt: 'Write a rate limiter.',
       model: 'llama-3-3-70b',
-      turns: [{ prompt: 'Write a rate limiter.', baseOutput: 'Body.' }],
+      turns: [{ prompt: 'Write a rate limiter.', authorOutput: 'Body.' }],
       warnings: [],
     });
 
@@ -229,7 +229,7 @@ describe('AI Exporter import', () => {
       format: 'markdown',
       prompt: null,
       model: null,
-      turns: [{ prompt: '', baseOutput: 'Just an answer.' }],
+      turns: [{ prompt: '', authorOutput: 'Just an answer.' }],
     });
   });
 

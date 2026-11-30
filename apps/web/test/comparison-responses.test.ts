@@ -8,10 +8,10 @@ import {
 function response(
   slug: string,
   status: ResponseStatus,
-  isBase = false,
-): Pick<ComparisonResponseView, 'isBase' | 'status' | 'model'> {
+  source: 'author' | 'platform' = 'platform',
+): Pick<ComparisonResponseView, 'source' | 'status' | 'model'> {
   return {
-    isBase,
+    source,
     status,
     model: {
       slug,
@@ -25,9 +25,9 @@ function response(
 }
 
 describe('modelsWithReplayInProgress', () => {
-  it('marks a reader-visible Challenger while its later Turns are pending', () => {
+  it('marks a reader-visible generated Model while its later Turns are pending', () => {
     const marked = modelsWithReplayInProgress([
-      response('base', 'done', true),
+      response('base', 'done', 'author'),
       response('alpha', 'done'),
       response('alpha', 'queued'),
       response('beta', 'done'),
@@ -36,7 +36,7 @@ describe('modelsWithReplayInProgress', () => {
     expect([...marked]).toEqual(['alpha']);
   });
 
-  it('does not mark a Challenger with no finished Turn for a reader', () => {
+  it('does not mark a generated Model with no finished Turn for a reader', () => {
     expect(
       modelsWithReplayInProgress([
         response('alpha', 'queued'),

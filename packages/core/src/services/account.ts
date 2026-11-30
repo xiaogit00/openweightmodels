@@ -18,6 +18,7 @@ import {
 } from '../db/schema';
 import { logActivity } from '../events';
 import type { CategoryRef } from '../domain/categories';
+import type { ResponseSource } from '../domain/types';
 import { getComparisonCategories } from './categories';
 import { DomainError, conflict, notFound } from './errors';
 
@@ -64,16 +65,11 @@ export type AccountExport = {
     publishedAt: IsoDate;
     deletedAt: IsoDate;
     takedownAt: IsoDate;
-    base: {
-      model: string;
-      monogram: string;
-      contentMd: string;
-      tokens: number;
-    } | null;
     responses: Array<{
       model: string;
       slug: string;
       monogram: string;
+      source: ResponseSource;
       contentMd: string;
       tokens: number;
       latencyMs: number | null;
@@ -246,7 +242,6 @@ export async function exportAccountData(userId: string): Promise<AccountExport> 
     },
     comparisons: comparisonRows.map((comparison) => {
       const rows = responsesByComparison.get(comparison.id) ?? [];
-      const base = rows.find((row) => row.response.isBase);
       return {
         id: comparison.id,
         title: comparison.title,
@@ -260,27 +255,18 @@ export async function exportAccountData(userId: string): Promise<AccountExport> 
         publishedAt: iso(comparison.publishedAt),
         deletedAt: iso(comparison.deletedAt),
         takedownAt: iso(comparison.takedownAt),
-        base: base
-          ? {
-              model: base.model.displayName,
-              monogram: base.model.monogram,
-              contentMd: base.response.contentMd,
-              tokens: base.response.tokens,
-            }
-          : null,
-        responses: rows
-          .filter((row) => !row.response.isBase)
-          .map(({ response, model }) => ({
-            model: model.displayName,
-            slug: model.slug,
-            monogram: model.monogram,
-            contentMd: response.contentMd,
-            tokens: response.tokens,
-            latencyMs: response.latencyMs,
-            status: response.status,
-            createdAt: response.createdAt.toISOString(),
-            finishedAt: iso(response.finishedAt),
-          })),
+        responses: rows.map(({ response, model }) => ({
+          model: model.displayName,
+          slug: model.slug,
+          monogram: model.monogram,
+          source: response.source,
+          contentMd: response.contentMd,
+          tokens: response.tokens,
+          latencyMs: response.latencyMs,
+          status: response.status,
+          createdAt: response.createdAt.toISOString(),
+          finishedAt: iso(response.finishedAt),
+        })),
       };
     }),
     comments: commentRows.map(({ comment, comparisonTitle }) => ({

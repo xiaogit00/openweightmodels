@@ -605,7 +605,7 @@ export function BoardClient({
           });
         }
 
-        // A Challenger added to a published Comparison settles into the live
+        // A Model added to a published Comparison settles into the live
         // card without a second publish. Replace the loaded card in place and
         // refresh the global sidebar counts.
         if (payload.type === 'run.finished' && activity.payload?.card) {

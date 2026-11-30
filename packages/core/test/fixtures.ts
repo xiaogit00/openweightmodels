@@ -16,12 +16,12 @@ import type { ComparisonStatus, ResponseStatus } from '../src/domain/types';
 
 export type FixtureTurn = {
   prompt: string;
-  baseOutput: string;
+  authorOutput: string;
 };
 
 export type FixtureOptions = {
-  /** Number of Challenger Runs. Defaults to 1. */
-  challengers?: number;
+  /** Number of generated Model Runs. Defaults to 1. */
+  generated?: number;
   /** A multi-Turn script. Defaults to a single Turn using `prompt`. */
   turns?: FixtureTurn[];
   /** First Turn's Prompt when `turns` is omitted. */
@@ -43,8 +43,8 @@ export type FixtureOptions = {
   apiBase?: string | null;
   /** Provider model identifier the adapter should send. Defaults to null. */
   apiModelId?: string | null;
-  /** Per-Challenger provider identifiers, in creation order. */
-  challengerApiModelIds?: Array<string | null>;
+  /** Per-generated-Model provider identifiers, in creation order. */
+  generatedApiModelIds?: Array<string | null>;
   /**
    * Attach this Comparison to an existing account instead of creating a
    * throwaway author. The caller owns that account's cleanup.
@@ -83,12 +83,12 @@ export async function createUserFixture(
 }
 
 /**
- * Creates one Comparison with one Job and its Challenger Runs, using Models
- * owned by the fixture so tests never depend on the dev seed.
+ * Creates one Comparison with one Job and its generated Model Runs, using
+ * Models owned by the fixture so tests never depend on the dev seed.
  */
 export async function createJobFixture(options: FixtureOptions = {}) {
   const db = getDb();
-  const challengers = options.challengers ?? 1;
+  const generated = options.generated ?? 1;
   const tag = uuidv7().replace(/-/g, '').slice(-10);
 
   const modelRow = (
@@ -109,30 +109,30 @@ export async function createJobFixture(options: FixtureOptions = {}) {
   const modelRows = await db
     .insert(models)
     .values([
-      modelRow(`fixture-base-${tag}`, `Fixture Base ${tag}`, 'FB'),
-      ...Array.from({ length: challengers }, (_, index) =>
+      modelRow(`fixture-author-${tag}`, `Fixture Author ${tag}`, 'FA'),
+      ...Array.from({ length: generated }, (_, index) =>
         modelRow(
-          `fixture-challenger-${index}-${tag}`,
-          `Fixture Challenger ${index + 1} ${tag}`,
-          'FC',
-          options.challengerApiModelIds?.[index] ?? options.apiModelId ?? null,
+          `fixture-generated-${index}-${tag}`,
+          `Fixture Generated ${index + 1} ${tag}`,
+          'FG',
+          options.generatedApiModelIds?.[index] ?? options.apiModelId ?? null,
         ),
       ),
     ])
     .returning();
 
-  const baseModel = modelRows.find((row) => row.slug === `fixture-base-${tag}`);
-  const challengerModels = modelRows
-    .filter((row) => row.slug !== `fixture-base-${tag}`)
+  const authorModel = modelRows.find((row) => row.slug === `fixture-author-${tag}`);
+  const generatedModels = modelRows
+    .filter((row) => row.slug !== `fixture-author-${tag}`)
     .sort((a, b) => a.slug.localeCompare(b.slug));
-  if (!baseModel) throw new Error('fixture base model was not inserted');
+  if (!authorModel) throw new Error('fixture author model was not inserted');
   const userId = options.authorId ?? uuidv7();
   const comparisonId = uuidv7();
   const jobId = uuidv7();
   const turnInputs = options.turns ?? [
     {
       prompt: options.prompt ?? 'Explain a sliding-window rate limiter with Go code.',
-      baseOutput: 'A base answer, frozen at scheduling time.',
+      authorOutput: 'A base answer, frozen at scheduling time.',
     },
   ];
   const turnIds = turnInputs.map(() => uuidv7());
@@ -148,7 +148,6 @@ export async function createJobFixture(options: FixtureOptions = {}) {
     title: `${options.titlePrefix ?? 'Fixture comparison'} ${tag}`,
     prompt: turnInputs[0]!.prompt,
     effort: options.effort ?? 1,
-    baseModelId: baseModel.id,
     status,
     createdAt: options.createdAt,
     publishedAt:
@@ -200,15 +199,16 @@ export async function createJobFixture(options: FixtureOptions = {}) {
       prompt: turn.prompt,
     })),
   );
-  const baseResponseId = uuidv7();
+  const authorResponseId = uuidv7();
   await db.insert(responses).values(
     turnInputs.map((turn, position) => ({
-      id: position === 0 ? baseResponseId : uuidv7(),
+      id: position === 0 ? authorResponseId : uuidv7(),
       comparisonId,
       turnId: turnIds[position]!,
-      modelId: baseModel.id,
-      isBase: true,
-      contentMd: turn.baseOutput,
+      modelId: authorModel.id,
+      source: 'author' as const,
+      modelPosition: 0,
+      contentMd: turn.authorOutput,
       tokens: 12,
       latencyMs: 0,
       status: 'done' as const,
@@ -219,14 +219,15 @@ export async function createJobFixture(options: FixtureOptions = {}) {
   const runRows = await db
     .insert(responses)
     .values(
-      challengerModels.flatMap((model) =>
+      generatedModels.flatMap((model, modelIndex) =>
         turnIds.map((turnId) => ({
           id: uuidv7(),
           comparisonId,
           turnId,
           jobId,
           modelId: model.id,
-          isBase: false,
+          source: 'platform' as const,
+          modelPosition: modelIndex + 1,
           status: options.runStatus ?? ('queued' as const),
           attempt: options.attempt ?? 0,
           ...(options.runStatus === 'failed'
@@ -242,12 +243,12 @@ export async function createJobFixture(options: FixtureOptions = {}) {
     handle,
     comparisonId,
     jobId,
-    baseResponseId,
+    authorResponseId,
     turnIds,
-    baseModelId: baseModel.id,
-    baseModelSlug: baseModel.slug,
-    challengerModelIds: challengerModels.map((model) => model.id),
-    challengerSlugs: challengerModels.map((model) => model.slug),
+    authorModelId: authorModel.id,
+    authorModelSlug: authorModel.slug,
+    generatedModelIds: generatedModels.map((model) => model.id),
+    generatedSlugs: generatedModels.map((model) => model.slug),
     runIds: runRows.map((row) => row.id),
     async cleanup() {
       // A fixture-owned author takes every Comparison they created with them;

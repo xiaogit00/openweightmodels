@@ -34,15 +34,17 @@ export default async function ComparisonJobPage({
       status: bundle.comparison.status,
     },
     authorHandle: bundle.author.handle,
-    baseModel: bundle.baseModel
+    authorModel: bundle.authorModel
       ? {
-          name: bundle.baseModel.name,
-          monogram: bundle.baseModel.monogram,
-          avatarUrl: bundle.baseModel.avatarUrl,
+          name: bundle.authorModel.name,
+          monogram: bundle.authorModel.monogram,
+          avatarUrl: bundle.authorModel.avatarUrl,
+          modelPosition: bundle.authorModel.modelPosition,
         }
       : null,
-    baseSnippet: bundle.baseSnippet,
-    challengerSnippet: bundle.challengerSnippet,
+    authorTurnCount: bundle.authorTurnCount,
+    firstSnippet: bundle.firstSnippet,
+    secondSnippet: bundle.secondSnippet,
     runs: bundle.runs,
   };
 

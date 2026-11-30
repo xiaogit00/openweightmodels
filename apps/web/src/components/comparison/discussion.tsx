@@ -25,9 +25,8 @@ type CommentModel = {
 type Props = {
   comparisonId: string;
   initialComments: CommentView[];
-  baseModel: ComparisonPageData['baseModel'];
-  /** Every Challenger the reader can see, ready or not. */
-  challengers: ComparisonResponseView[];
+  /** Every visible Model, one representative Response each. */
+  visibleModels: ComparisonResponseView[];
   models: ComparisonPageData['models'];
   currentUserId: string | null;
   canWrite: boolean;
@@ -46,8 +45,7 @@ type Props = {
 export function Discussion({
   comparisonId,
   initialComments,
-  baseModel,
-  challengers,
+  visibleModels,
   models,
   currentUserId,
   canWrite,
@@ -71,13 +69,13 @@ export function Discussion({
   } | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
-  // The filter only offers models whose output a reader can actually read: the
-  // Base model plus finished Challengers. "About" offers the same set.
+  // The filter only offers Models whose output a reader can actually read.
+  // "About" offers the same set.
   const commentModels = useMemo(() => {
     const seen = new Set<string>();
     const rows: CommentModel[] = [];
-    const reviewed = challengers.filter((response) => response.status === 'done');
-    for (const model of [baseModel, ...reviewed.map((response) => response.model)]) {
+    for (const response of visibleModels.filter((item) => item.status === 'done')) {
+      const model = response.model;
       const match = models.find((item) => item.slug === model.slug);
       if (match && !seen.has(model.slug)) {
         seen.add(model.slug);
@@ -90,7 +88,7 @@ export function Discussion({
       }
     }
     return rows;
-  }, [baseModel, challengers, models]);
+  }, [visibleModels, models]);
 
   const filteredComments = useMemo(() => {
     if (commentFilter === 'All') return comments;

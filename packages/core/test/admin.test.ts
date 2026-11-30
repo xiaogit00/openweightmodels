@@ -115,11 +115,11 @@ describe.skipIf(!available)('admin model registry', () => {
   });
 
   it('fails a queued Run instead of calling a disabled Model', async () => {
-    const fixture = await createJobFixture({ challengers: 1, runStatus: 'queued' });
+    const fixture = await createJobFixture({ generated: 1, runStatus: 'queued' });
     const admin = await createUserFixture({ role: 'admin' });
 
     try {
-      await setModelEnabled(admin.id, fixture.challengerModelIds[0]!, false);
+      await setModelEnabled(admin.id, fixture.generatedModelIds[0]!, false);
       await processRun(fixture.runIds[0]!);
 
       const job = await getJobForAuthor(fixture.jobId, fixture.userId);
