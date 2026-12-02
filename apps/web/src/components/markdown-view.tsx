@@ -14,13 +14,35 @@ type Props = {
   onOpen: (annotationId: string, trigger: HTMLElement) => void;
 };
 
-function runStyle(run: Run) {
+function runStyle(run: Run, href: string | undefined) {
   return {
     fontWeight: run.marks.bold ? 600 : undefined,
     fontStyle: run.marks.italic ? 'italic' : undefined,
-    textDecoration: run.marks.href ? 'underline' : undefined,
-    color: run.marks.href ? 'var(--color-accent-300)' : undefined,
+    textDecoration: href ? 'underline' : undefined,
+    color: href ? 'var(--color-accent-300)' : undefined,
   } as React.CSSProperties;
+}
+
+const LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:']);
+
+/** Reject `javascript:`, `data:` and other unsafe schemes before rendering. */
+export function safeHref(href: string | undefined): string | undefined {
+  if (!href) return undefined;
+  const trimmed = href.trim();
+  if (!trimmed) return undefined;
+
+  try {
+    const url = new URL(trimmed, 'https://openweightmodels.invalid/');
+    return LINK_PROTOCOLS.has(url.protocol) ? trimmed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function externalLinkProps(href: string) {
+  return /^(https?:)?\/\//i.test(href)
+    ? { target: '_blank' as const, rel: 'noopener noreferrer nofollow ugc' }
+    : {};
 }
 
 function RunText({
@@ -73,10 +95,17 @@ function RunText({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`Open ${kindLabel} annotation: ${annotation.quote}`}
-        onClick={(event) => onOpen(annotation.id, event.currentTarget)}
+        onClick={(event) => {
+          // A link run wraps this span; opening the annotation must win over
+          // navigating the surrounding anchor.
+          event.preventDefault();
+          event.stopPropagation();
+          onOpen(annotation.id, event.currentTarget);
+        }}
         onKeyDown={(event) => {
           if (event.key !== 'Enter' && event.key !== ' ') return;
           event.preventDefault();
+          event.stopPropagation();
           onOpen(annotation.id, event.currentTarget);
         }}
         style={{
@@ -107,13 +136,15 @@ function RunText({
     parts.push(<span key={`${run.start}-${cursor}-tail`}>{run.text.slice(cursor)}</span>);
   }
 
-  return (
+  const href = safeHref(marks.href);
+
+  const content = (
     <span
       data-run="1"
       data-response={responseId}
       data-start={run.start}
       data-annotatable={run.annotatable ? '1' : '0'}
-      style={runStyle(run)}
+      style={runStyle(run, href)}
       className={cn(
         marks.code &&
           !code &&
@@ -123,6 +154,18 @@ function RunText({
     >
       {parts.length ? parts : run.text}
     </span>
+  );
+
+  if (!href) return content;
+
+  return (
+    <a
+      href={href}
+      {...externalLinkProps(href)}
+      className="rounded-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-300"
+    >
+      {content}
+    </a>
   );
 }
 
