@@ -11,6 +11,7 @@ test('the upload step explains the exporter, offers the real sample and shows li
 }) => {
   await signInAs(page, 'mira');
   await page.goto('/new');
+  await page.getByRole('button', { name: 'Upload a conversation' }).click();
 
   const card = page.getByRole('region', { name: 'How to get this file' });
   await expect(card).toBeVisible();

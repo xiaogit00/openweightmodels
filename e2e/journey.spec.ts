@@ -34,6 +34,7 @@ test('upload → schedule → live Job → publish → Board → annotate → th
 
   // 1. Upload a conversation and schedule a Comparison.
   await page.goto('/new');
+  await page.getByRole('button', { name: 'Upload a conversation' }).click();
   await page.locator('input[type="file"]').setInputFiles(replyFile);
 
   await expect(page.getByText('e2e-journey-reply.md')).toBeVisible();
@@ -46,7 +47,10 @@ test('upload → schedule → live Job → publish → Board → annotate → th
   await page.getByPlaceholder("What's being compared?").fill(title);
   await page.getByRole('button', { name: /Qwen3\.8 27B/ }).click();
   await page.getByRole('button', { name: 'Coding', exact: true }).click();
-  await page.getByRole('button', { name: 'Schedule comparison' }).click();
+  await expect(
+    page.getByText('2 of 4 selected · 1 imported', { exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Run on 2 models' }).click();
 
   await expect(page).toHaveURL(/\/comparisons\/[^/]+\/job$/, { timeout: 30_000 });
   const jobUrl = page.url();

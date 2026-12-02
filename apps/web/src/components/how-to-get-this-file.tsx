@@ -37,7 +37,7 @@ const STEPS = [
     body: (
       <>
         Upload the <code className="font-mono text-[12px]">.md</code> file here, then
-        check every turn before scheduling.
+        check every turn before running.
       </>
     ),
   },

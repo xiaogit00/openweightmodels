@@ -152,7 +152,7 @@ for (const theme of THEMES) {
       expect(metrics.display).toBe('flex');
       expect(metrics.flexWrap).toBe('wrap');
       expect(metrics.columnGap).toBe('48px');
-      expect(metrics.padding).toBe('40px 32px 80px');
+      expect(metrics.padding).toBe('28px 32px 80px');
       expect(metrics.sideBySide).toBe(true);
       expect(metrics.asideWidth).toBeLessThanOrEqual(360);
       expect(metrics.formWidth).toBeGreaterThan(metrics.asideWidth);

@@ -1,8 +1,5 @@
 /** Creation rules shared by the New Comparison form and its tests. */
 
-import { estimateConversationCalls } from './conversation-import';
-import { MAX_PROMPT_CHARS } from './upload';
-
 /** Two to four Models, counting the author-supplied Model when there is one. */
 export const DEFAULT_MAX_MODELS = 4;
 export const MIN_MODELS = 2;
@@ -87,73 +84,4 @@ export function toggleModel(
   }
   if (modelIds.length >= maxModels) return [...modelIds];
   return [...modelIds, modelId];
-}
-
-export type ScheduleEstimate = {
-  ready: boolean;
-  hint: string;
-};
-
-export type AuthorSource = 'upload' | 'write';
-
-/**
- * Ticket 01 keeps the existing creation paths: an uploaded or pasted reply is
- * always present, and its Model is part of the peer set. `modelIds` is the full
- * ordered set and includes the author-supplied Model.
- */
-export function describeSchedule(input: {
-  /** Which tab supplies the author's replies. Defaults to the upload tab. */
-  authorSource?: AuthorSource;
-  hasFile: boolean;
-  /** Whether the "Write a prompt" tab has a pasted reply. */
-  hasAuthorOutput?: boolean;
-  authorModelId: string | null;
-  modelIds: readonly string[];
-  maxModels?: number;
-  prompt: string;
-  /** A Conversation replays every Turn for every generated Model. */
-  turnCount?: number;
-  models: readonly SelectableModel[];
-}): ScheduleEstimate {
-  const authorSource = input.authorSource ?? 'upload';
-  if (authorSource === 'upload' && !input.hasFile) {
-    return { ready: false, hint: 'Upload a conversation to continue' };
-  }
-  if (authorSource === 'write' && !input.hasAuthorOutput) {
-    return { ready: false, hint: 'Paste the reply to continue' };
-  }
-  if (!input.authorModelId) {
-    return { ready: false, hint: 'Pick the model that wrote it' };
-  }
-  const peers = new Set(input.modelIds);
-  peers.add(input.authorModelId);
-  if (peers.size < MIN_MODELS) {
-    return { ready: false, hint: 'Choose at least two models to compare' };
-  }
-  const maxModels = input.maxModels ?? DEFAULT_MAX_MODELS;
-  if (peers.size > maxModels) {
-    return { ready: false, hint: `Choose at most ${maxModels} models to compare` };
-  }
-
-  const prompt = input.prompt.trim();
-  if (!prompt) {
-    return { ready: false, hint: 'Add a prompt to schedule' };
-  }
-  if (prompt.length > MAX_PROMPT_CHARS) {
-    return {
-      ready: false,
-      hint: `Prompts are limited to ${MAX_PROMPT_CHARS.toLocaleString('en-US')} characters`,
-    };
-  }
-
-  const selected = input.models.filter((model) => peers.has(model.id));
-  const generatedCount = [...peers].filter((id) => id !== input.authorModelId).length;
-  const calls = estimateConversationCalls(input.turnCount ?? 1, generatedCount);
-  const slowestEtaSeconds = Math.max(0, ...selected.map((model) => model.etaSeconds));
-  const callLabel = calls === 1 ? 'hosted API call' : 'hosted API calls';
-
-  return {
-    ready: true,
-    hint: `${calls} ${callLabel} · ~${slowestEtaSeconds}s`,
-  };
 }
