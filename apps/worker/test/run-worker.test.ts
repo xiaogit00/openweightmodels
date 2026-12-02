@@ -99,8 +99,8 @@ describe.skipIf(!available)('run worker', () => {
       expect(bundle.runs[0]!.latencyMs).toBeGreaterThanOrEqual(0);
 
       const view = await getComparisonForViewer(fixture.comparisonId, fixture.userId);
-      const challenger = view?.responses.find(({ response }) => response.source === 'platform');
-      expect(challenger?.response.contentMd).toContain('sliding');
+      const generated = view?.responses.find(({ response }) => response.source === 'platform');
+      expect(generated?.response.contentMd).toContain('sliding');
 
       const ready = (await getNotifications(fixture.userId)).filter(
         (notification) => notification.kind === 'job.ready',

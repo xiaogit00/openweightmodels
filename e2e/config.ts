@@ -17,7 +17,9 @@ export const serverEnv: Record<string, string> = {
   MAGIC_LINK_RATE_LIMIT_MAX: '50',
   ALLOW_DEV_USER_SWITCH: 'true',
   PROVIDER: 'mock',
-  MOCK_DELAY_MS: '5',
+  // Long enough that the visual suite can capture a deterministic generating
+  // state, still far below every suite's ready timeout.
+  MOCK_DELAY_MS: '28',
   MOCK_FAIL_ONCE: 'false',
   MAX_MODELS: '4',
   JOBS_PER_HOUR: '50',

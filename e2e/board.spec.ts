@@ -20,6 +20,10 @@ test('Load more appends the next page without duplicates', async ({ page }) => {
     (window as unknown as { IntersectionObserver: unknown }).IntersectionObserver =
       undefined;
   });
+  // This test is about keyset pagination. A live arrival in the middle of the
+  // two requests would legitimately re-rank the Board and make the page count
+  // differ from the total sampled before it; the live path has its own tests.
+  await page.route('**/api/stream/board**', (route) => route.abort());
 
   const first = await defaultPage(page.request);
   expect(first.items).toHaveLength(48);

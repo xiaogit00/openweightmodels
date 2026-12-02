@@ -46,7 +46,7 @@ function PreviewColumn({
   name: string;
   monogram: string;
   avatarUrl: string | null;
-  tone: 'base' | 'neutral';
+  tone: 'accent' | 'neutral';
   snippet: string;
   placeholder: string;
   weightClass?: WeightClassKey | null;
@@ -176,7 +176,7 @@ export function ComparisonCardView({
               name={first?.name ?? 'Model'}
               monogram={first?.monogram ?? '–'}
               avatarUrl={first?.avatarUrl ?? null}
-              tone="base"
+              tone="accent"
               snippet={card.firstSnippet}
               placeholder="Model response preview"
               weightClass={first?.weightClass}

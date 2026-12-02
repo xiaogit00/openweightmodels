@@ -334,7 +334,10 @@ export function JobSummary({ view }: { view: JobView }) {
       <main className="mx-auto grid w-full max-w-[1200px] grid-cols-1 gap-8 px-5 pb-16 pt-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:pt-9">
         <div className="anim-rise flex min-w-0 flex-col gap-6">
           <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] font-normal leading-[1.5] text-neutral-400">
+            <div
+              data-job-meta
+              className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] font-normal leading-[1.5] text-neutral-400"
+            >
               <span data-relative-time>
                 Job #{view.jobId.slice(-4).toUpperCase()} · Scheduled {view.scheduledAt} UTC
               </span>
@@ -447,6 +450,7 @@ export function JobSummary({ view }: { view: JobView }) {
                       turn {replay.turnNumber} of {replay.turnCount}
                     </Chip>
                     <span
+                      data-job-run-status
                       className={cn(
                         'flex min-w-0 max-w-full items-center gap-1.5 text-[12.5px] font-medium sm:ml-auto sm:max-w-[260px]',
                         display.colour,

@@ -26,7 +26,7 @@ _Avoid_: base output, base response, reference answer
 
 **Author-supplied Model**:
 The Model whose Responses were supplied by the Author rather than generated. A Comparison has at most one.
-_Avoid_: base model, source model, primary model
+_Avoid_: source model, primary model
 
 **Generated response**:
 A Response produced by the platform calling a Model's hosted API. Every Model in a Comparison is generated unless it is the author-supplied Model.

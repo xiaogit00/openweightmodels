@@ -7,10 +7,10 @@ export function Chip({
   children,
   ...rest
 }: ComponentPropsWithoutRef<'span'> & {
-  tone?: 'neutral' | 'base';
+  tone?: 'neutral' | 'accent';
 }) {
   return (
-    <span className={cn('chip', tone === 'base' && 'chip-base', className)} {...rest}>
+    <span className={cn('chip', tone === 'accent' && 'chip-accent', className)} {...rest}>
       {children}
     </span>
   );

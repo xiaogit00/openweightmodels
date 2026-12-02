@@ -327,7 +327,9 @@ function ModelListbox({
           type="button"
           aria-haspopup="listbox"
           aria-expanded={open}
-          aria-label={label}
+          // Keep the field label and its current value in the accessible name.
+          // The visible "Select model…" must also be a substring of it.
+          aria-label={`${label}: ${selected?.displayName ?? 'select model'}`}
           onClick={() => setOpen((isOpen) => !isOpen)}
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -351,7 +353,7 @@ function ModelListbox({
               avatarUrl={selected.avatarUrl}
               monogram={selected.monogram}
               size={20}
-              tone="base"
+              tone="accent"
             />
           ) : null}
           <span className="min-w-0 flex-1 truncate">
@@ -608,7 +610,7 @@ function PeerModelPicker({
                   avatarUrl={model.avatarUrl}
                   monogram={model.monogram}
                   size={28}
-                  tone={selected ? 'base' : 'neutral'}
+                  tone={selected ? 'accent' : 'neutral'}
                   className={
                     selected ? undefined : 'bg-neutral-800 text-neutral-200'
                   }
@@ -739,15 +741,15 @@ function PeerModelPicker({
                   type="button"
                   onClick={() => onRemove(model.id)}
                   title={`Remove ${model.displayName}`}
-                  aria-label={`Remove ${model.displayName}`}
                   data-weight-class={model.weightClass ?? 'frontier'}
                   className="flex h-8 items-center gap-2 rounded-xs border border-neutral-700 bg-transparent py-0 pl-1.5 pr-2 text-[13px] font-medium text-text transition-colors hover:border-neutral-500"
                 >
+                  <span className="sr-only">Remove </span>
                   <ModelIcon
                     avatarUrl={model.avatarUrl}
                     monogram={model.monogram}
                     size={20}
-                    tone={isAuthorModel ? 'base' : 'neutral'}
+                    tone={isAuthorModel ? 'accent' : 'neutral'}
                     className={
                       isAuthorModel ? undefined : 'bg-neutral-800 text-neutral-200'
                     }

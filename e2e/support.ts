@@ -84,6 +84,56 @@ export async function createConversation(
   return postComparison(page, form);
 }
 
+/** A Comparison with no author-supplied reply: every Model is generated. */
+export async function createGeneratedComparison(
+  page: Page,
+  title = `Generated fixture ${Date.now()}`,
+  slugs: string[] = ['llama-3-3-70b', 'qwen-3-8-27b'],
+): Promise<string> {
+  const response = await page.request.get('/api/models');
+  expect(response.ok()).toBeTruthy();
+  const { models } = (await response.json()) as { models: FixtureModel[] };
+
+  const form = new FormData();
+  form.set('prompt', 'Write a thread-safe sliding-window rate limiter in Go.');
+  form.set('title', title);
+  form.set('effort', '2');
+  form.append('categories', 'Coding');
+  for (const slug of slugs) {
+    const model = models.find((entry) => entry.slug === slug);
+    expect(model, `expected registry Model ${slug}`).toBeTruthy();
+    form.append('model_ids', model!.id);
+  }
+  return postComparison(page, form);
+}
+
+/** Attach one Annotation to the first finished Response, for visual/a11y fixtures. */
+export async function annotateFirstResponse(
+  page: Page,
+  comparisonId: string,
+  body = 'The opening claim deserves a second look.',
+): Promise<void> {
+  const response = await page.request.get(`/api/comparisons/${comparisonId}/responses`);
+  expect(response.ok()).toBeTruthy();
+  const { responses } = (await response.json()) as {
+    responses: Array<{ id: string; status: string; contentMd: string }>;
+  };
+  const target = responses.find(
+    (item) => item.status === 'done' && item.contentMd.trim().length > 40,
+  );
+  expect(target, 'expected a finished Response to annotate').toBeTruthy();
+  const created = await page.request.post('/api/annotations', {
+    data: {
+      responseId: target!.id,
+      kind: 'good',
+      startOffset: 0,
+      endOffset: 24,
+      body,
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+}
+
 type FixtureModel = { id: string; slug: string };
 
 async function fixtureModels(

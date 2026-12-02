@@ -163,7 +163,9 @@ test('the Add model menu groups by class and searches through every eligible Mod
 
   const addButton = page.locator('[data-add-button]');
   await addButton.click();
-  const menu = page.locator('[data-add-menu]');
+  // Scope by side: a closing menu stays in the DOM for its 150ms exit
+  // animation, so a bare [data-add-menu] can briefly match both.
+  const menu = page.locator('[data-add-menu][data-side="right"]');
   await expect(menu).toBeVisible();
   // The menu names the side it opens, and the other side's Model offers a swap.
   await expect(menu.getByText('SHOW ON RIGHT · 2 RESPONSES')).toBeVisible();
@@ -207,11 +209,14 @@ test('the Add model menu groups by class and searches through every eligible Mod
   await expect(page.locator('[data-model-tab="gpt-oss-120b"]')).toBeVisible();
   await expect(menu.getByText('SHOW ON RIGHT · 3 RESPONSES')).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
 
   // The other header opens the same menu, labelled for its side.
   await page.locator('[data-model-picker][data-side="left"]').click();
-  await expect(menu.getByText('SHOW ON LEFT · 3 RESPONSES')).toBeVisible();
+  const leftMenu = page.locator('[data-add-menu][data-side="left"]');
+  await expect(leftMenu.getByText('SHOW ON LEFT · 3 RESPONSES')).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(leftMenu).toBeHidden();
 
   // Escape closes the popover and returns focus to its trigger.
   await addButton.click();

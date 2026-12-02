@@ -1,7 +1,7 @@
 'use client';
 
 import * as Popover from '@radix-ui/react-popover';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ArrowsLeftRight,
   CaretDown,
@@ -98,6 +98,7 @@ export function ModelPicker({
   const [confirming, setConfirming] = useState<AddableModel | null>(null);
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   const multiTurn = turnCount > 1;
   const calls = estimateConversationCalls(turnCount, 1);
@@ -115,11 +116,14 @@ export function ModelPicker({
   const showsAdd = canAdd && !atCap && models.length > 0;
   const meta = activeMeta(active);
   const otherLabel = side === 'left' ? 'On right · swap' : 'On left · swap';
-  const title = active
-    ? `Change the ${side} model, showing ${active.model.name}`
-    : `Change the ${side} model`;
   const authorTag =
     active && active.model.slug === authorModelSlug ? provenance : null;
+  // The visible tag sits before the name, so the accessible name repeats that
+  // order; axe's label-in-name rule requires the visible text verbatim.
+  const shownName = [authorTag, active?.model.name].filter(Boolean).join(' ');
+  const title = active
+    ? `Change the ${side} model, showing ${shownName}`
+    : `Change the ${side} model`;
 
   useEffect(() => {
     if (!open) {
@@ -131,6 +135,37 @@ export function ModelPicker({
   const close = () => {
     setConfirming(null);
     onOpenChange(false);
+  };
+
+  // Focus opens in the search field, as it does today. ArrowDown enters the
+  // response rows and ArrowUp/ArrowDown move between them, so the picker is
+  // usable without tabbing through the Add-a-model list first.
+  const onMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (confirming) return;
+    const rows = Array.from(
+      contentRef.current?.querySelectorAll<HTMLElement>('[data-model-tab]') ?? [],
+    );
+    if (!rows.length) return;
+    const index = rows.indexOf(document.activeElement as HTMLElement);
+
+    if (event.key === 'ArrowDown') {
+      if (index === -1) {
+        event.preventDefault();
+        rows[0]?.focus();
+      } else if (index < rows.length - 1) {
+        event.preventDefault();
+        rows[index + 1]?.focus();
+      }
+    } else if (event.key === 'ArrowUp' && index > 0) {
+      event.preventDefault();
+      rows[index - 1]?.focus();
+    } else if (event.key === 'ArrowUp' && index === 0) {
+      event.preventDefault();
+      searchRef.current?.focus();
+    } else if ((event.key === 'Home' || event.key === 'End') && index !== -1) {
+      event.preventDefault();
+      rows[event.key === 'Home' ? 0 : rows.length - 1]?.focus();
+    }
   };
 
   return (
@@ -170,7 +205,6 @@ export function ModelPicker({
             data-model-picker
             data-side={side}
             data-add-button={canAdd && side === 'right' ? '' : undefined}
-            aria-label={title}
             title={title}
             className={cn(
               'flex h-8 min-w-0 items-center gap-2 rounded-[var(--r)] border pl-2 pr-2.5 text-[14px] font-medium text-text transition-colors',
@@ -179,6 +213,9 @@ export function ModelPicker({
                 : 'border-neutral-700 bg-bg hover:border-neutral-500',
             )}
           >
+            {/* The native name is the visible tag and Model plus this prefix,
+                so the label-in-name check holds however they concatenate. */}
+            <span className="sr-only">Change the {side} model, showing </span>
             {authorTag && <ProvenanceTagMark label={authorTag} />}
             <span className="min-w-0 truncate">
               {active?.model.name ?? (side === 'left' ? 'Model' : 'Add model')}
@@ -200,16 +237,24 @@ export function ModelPicker({
 
         <Popover.Portal>
           <Popover.Content
+            ref={contentRef}
             align="start"
             sideOffset={6}
             aria-label="Model responses"
             data-add-menu
             data-side={side}
+            onKeyDown={onMenuKeyDown}
             onOpenAutoFocus={(event) => {
+              event.preventDefault();
               if (searchRef.current) {
-                event.preventDefault();
                 searchRef.current.focus();
+                return;
               }
+              const current =
+                contentRef.current?.querySelector<HTMLElement>(
+                  '[data-model-tab][aria-current="true"]',
+                ) ?? contentRef.current?.querySelector<HTMLElement>('[data-model-tab]');
+              current?.focus();
             }}
             className={cn(
               POPOVER_SURFACE,
@@ -272,23 +317,24 @@ export function ModelPicker({
                     const inProgress = replayInProgress.has(response.model.slug);
                     const rowTag =
                       response.model.slug === authorModelSlug ? provenance : null;
+                    // The row's native name already carries the Model, tag and
+                    // class; only the icon-only states need hidden text.
+                    const rowState =
+                      response.status === 'failed'
+                        ? `failed: ${response.error ?? 'API timeout'}`
+                        : inProgress || rowPending
+                          ? 'generating replies'
+                          : response.status === 'skipped'
+                            ? 'stopped'
+                            : isOther
+                              ? otherLabel
+                              : null;
                     return (
                       <button
                         key={response.model.slug}
                         type="button"
                         data-model-tab={response.model.slug}
                         aria-current={isActive ? 'true' : undefined}
-                        aria-label={
-                          response.status === 'failed'
-                            ? `${response.model.name} — failed: ${response.error ?? 'API timeout'}`
-                            : inProgress || rowPending
-                              ? `${response.model.name} — generating replies`
-                              : response.status === 'skipped'
-                                ? `${response.model.name} — stopped`
-                                : isOther
-                                  ? `${response.model.name} — ${otherLabel}`
-                                  : undefined
-                        }
                         onClick={() => {
                           if (isActive) {
                             close();
@@ -305,12 +351,13 @@ export function ModelPicker({
                           avatarUrl={response.model.avatarUrl}
                           monogram={response.model.monogram}
                           size={20}
-                          tone={response.source === 'author' ? 'base' : 'neutral'}
+                          tone={response.source === 'author' ? 'accent' : 'neutral'}
                         />
                         <span className="flex min-w-0 flex-1 items-center gap-2">
                           <span className="min-w-0 truncate">{response.model.name}</span>
                           {rowTag && <ProvenanceTagMark label={rowTag} />}
                         </span>
+                        {rowState && <span className="sr-only">{rowState}</span>}
                         {isOther ? (
                           <span className="flex flex-none items-center gap-1 whitespace-nowrap text-[11.5px] font-normal text-neutral-400">
                             <ArrowsLeftRight size={11} aria-hidden />
@@ -460,7 +507,10 @@ export function ModelPicker({
         </span>
       )}
       {meta && (
-        <span className="hidden shrink-0 whitespace-nowrap text-[12px] text-neutral-400 min-[900px]:inline">
+        <span
+          data-response-meta
+          className="hidden shrink-0 whitespace-nowrap text-[12px] text-neutral-400 min-[900px]:inline"
+        >
           {meta}
         </span>
       )}

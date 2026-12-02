@@ -52,6 +52,16 @@ for (const colorScheme of ['dark', 'light'] as const) {
       const comparison = await annotatedComparison(page);
       await page.goto(`/comparisons/${comparison.id}?annotations=1`);
       await expect(page.getByRole('heading', { name: comparison.title })).toBeVisible();
+
+      // The symmetric headers name their side and the Model, and the swap
+      // control is the same labelled button on every Comparison.
+      await expect(
+        page.locator('[data-model-picker][data-side="left"]'),
+      ).toHaveAccessibleName(/Change the left model, showing/);
+      await expect(
+        page.locator('[data-model-picker][data-side="right"]'),
+      ).toHaveAccessibleName(/Change the right model, showing/);
+      await expect(page.locator('[data-swap-sides]')).toHaveAccessibleName('Swap sides');
       await expectNoSeriousViolations(page, `Comparison (${colorScheme})`);
 
       // The thread dialog is part of the screen too.
@@ -88,7 +98,29 @@ for (const colorScheme of ['dark', 'light'] as const) {
       await signInAs(page, 'mira');
       await page.goto('/new');
       await expect(page.getByRole('heading', { name: 'New comparison' })).toBeVisible();
+
+      // The prompt source is a group of pressed buttons; bringing the author's
+      // own reply is a switch with an honest checked state.
+      const source = page.getByRole('group', { name: 'Prompt source' });
+      await expect(
+        source.getByRole('button', { name: 'Write a prompt' }),
+      ).toHaveAttribute('aria-pressed', 'true');
+      await expect(
+        source.getByRole('button', { name: 'Upload a conversation' }),
+      ).toHaveAttribute('aria-pressed', 'false');
+      const own = page.getByRole('switch', { name: /Bring your own response/ });
+      await expect(own).toHaveAttribute('aria-checked', 'false');
       await expectNoSeriousViolations(page, `New Comparison (${colorScheme})`);
+
+      // The pasted-reply state adds a listbox and a textarea, so it is scanned
+      // separately rather than trusted from the collapsed form.
+      await own.click();
+      await expect(own).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByRole('button', { name: 'Written by' })).toBeVisible();
+      await expectNoSeriousViolations(
+        page,
+        `New Comparison pasted reply (${colorScheme})`,
+      );
 
       // The expanded picker states are part of the screen too: a class tab, a
       // Memory bar and a search result.

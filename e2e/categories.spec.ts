@@ -14,18 +14,18 @@ async function fixtureModels(page: import('@playwright/test').Page) {
   const response = await page.request.get('/api/models');
   expect(response.ok()).toBeTruthy();
   const { models } = (await response.json()) as { models: Model[] };
-  const base = models.find((model) => model.slug === 'llama-3-3-70b');
+  const authorModel = models.find((model) => model.slug === 'llama-3-3-70b');
   const generatedModel = models.find((model) => model.slug === 'qwen-3-8-27b');
-  expect(base).toBeTruthy();
+  expect(authorModel).toBeTruthy();
   expect(generatedModel).toBeTruthy();
-  return { base: base!, generated: generatedModel! };
+  return { authorModel: authorModel!, generated: generatedModel! };
 }
 
 async function postWithCategory(
   page: import('@playwright/test').Page,
   data: { title: string; category: string },
 ) {
-  const { base, generated: generatedModel } = await fixtureModels(page);
+  const { authorModel, generated: generatedModel } = await fixtureModels(page);
   const form = new FormData();
   form.set(
     'file',
@@ -40,16 +40,16 @@ async function postWithCategory(
           'A bounded queue rejects new work once it is full, so memory stays flat.',
         ].join('\n'),
       ],
-      'category-base.md',
+      'category-author.md',
       { type: 'text/markdown' },
     ),
   );
-  form.set('author_model_id', base.id);
+  form.set('author_model_id', authorModel.id);
   form.set('prompt', `${data.title} — explain a bounded queue.`);
   form.set('title', data.title);
   form.set('effort', '1');
   form.append('categories', data.category);
-  form.append('model_ids', base.id);
+  form.append('model_ids', authorModel.id);
   form.append('model_ids', generatedModel.id);
 
   const response = await page.request.post('/api/comparisons', { multipart: form });

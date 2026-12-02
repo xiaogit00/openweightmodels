@@ -63,14 +63,27 @@ async function screens(page: Page) {
           page.locator('[data-model-picker][data-side="right"]'),
         ).toBeVisible();
         await expect(page.locator('[data-swap-sides]')).toBeVisible();
-        // Below 800px the headers stop sticking; the Turns stack instead.
-        const stickyPosition = await page
-          .locator('[data-model-picker][data-side="right"]')
-          .evaluate(
-            (button) =>
-              getComputedStyle(button.parentElement!.parentElement!).position,
-          );
-        expect(stickyPosition).toBe('static');
+        // Below 800px the headers stop sticking and stack, and the swap button
+        // stays inside the viewport rather than drifting into the gutter.
+        const headers = await page.evaluate(() => {
+          const left = document.querySelector<HTMLElement>(
+            '[data-model-picker][data-side="left"]',
+          )!.parentElement!;
+          const right = document.querySelector<HTMLElement>(
+            '[data-model-picker][data-side="right"]',
+          )!.parentElement!;
+          const swap = document.querySelector<HTMLElement>('[data-swap-sides]')!;
+          return {
+            position: getComputedStyle(right.parentElement!).position,
+            leftTop: left.getBoundingClientRect().top,
+            rightTop: right.getBoundingClientRect().top,
+            swapRight: swap.getBoundingClientRect().right,
+            viewport: document.documentElement.clientWidth,
+          };
+        });
+        expect(headers.position).toBe('static');
+        expect(headers.leftTop).toBeLessThan(headers.rightTop);
+        expect(headers.swapRight).toBeLessThanOrEqual(headers.viewport);
       },
     },
     {
@@ -80,6 +93,29 @@ async function screens(page: Page) {
         await expect(page.locator('[data-turn-rail]')).toBeVisible();
         await expect(page.locator('[data-turn-section]')).toHaveCount(3);
         await expect(page.getByRole('group', { name: 'Jump to turn' })).toBeVisible();
+
+        // Each Turn stacks Prompt → left reply → right reply. The Prompt is
+        // painted once, in the left cell; the right copy is hidden.
+        const turns = await page.locator('[data-turn-section]').evaluateAll((sections) =>
+          sections.map((section) => {
+            const left = section.querySelector<HTMLElement>('[data-side="left"]')!;
+            const right = section.querySelector<HTMLElement>('[data-side="right"]')!;
+            const prompts = [...section.querySelectorAll<HTMLElement>('[data-turn-prompt]')];
+            return {
+              leftTop: left.getBoundingClientRect().top,
+              rightTop: right.getBoundingClientRect().top,
+              visiblePrompts: prompts.filter(
+                (prompt) => getComputedStyle(prompt).display !== 'none',
+              ).length,
+              leftHasPrompt: Boolean(left.querySelector('[data-turn-prompt]')),
+            };
+          }),
+        );
+        for (const turn of turns) {
+          expect(turn.leftTop).toBeLessThan(turn.rightTop);
+          expect(turn.leftHasPrompt).toBe(true);
+          expect(turn.visiblePrompts).toBe(1);
+        }
       },
     },
     {

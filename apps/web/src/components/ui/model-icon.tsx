@@ -21,7 +21,7 @@ export function ModelIcon({
   monogram: string;
   /** 18, 20, 22, 24 or 28px, matching InitialsBadge. */
   size?: number;
-  tone?: 'neutral' | 'base';
+  tone?: 'neutral' | 'accent';
 }) {
   if (!avatarUrl) {
     return (
@@ -49,7 +49,7 @@ export function ModelIcon({
   return (
     <span
       aria-hidden
-      className={cn('monogram', tone === 'base' && 'monogram-base', className)}
+      className={cn('monogram', tone === 'accent' && 'monogram-accent', className)}
       style={{ width: size, height: size }}
       {...rest}
     >

@@ -21,13 +21,13 @@ export function InitialsBadge({
   initials: string;
   /** 20, 22, 24 or 28px in the redesign. */
   size?: number;
-  tone?: 'neutral' | 'base';
+  tone?: 'neutral' | 'accent';
 }) {
   return (
     <span
       aria-hidden
       data-initials={initials}
-      className={cn('monogram', tone === 'base' && 'monogram-base', className)}
+      className={cn('monogram', tone === 'accent' && 'monogram-accent', className)}
       style={{
         width: size,
         height: size,

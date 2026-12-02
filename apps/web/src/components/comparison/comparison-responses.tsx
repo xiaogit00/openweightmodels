@@ -167,6 +167,7 @@ function ResponseCell({
       )}
 
       <div
+        data-turn-prompt
         className={cn(
           'max-w-[85%] self-end whitespace-pre-wrap break-words rounded-[var(--r-bubble)] bg-neutral-800 px-4 py-3 text-[14.5px] leading-[1.55] text-neutral-100 [text-wrap:pretty]',
           side === 'right' && 'max-[800px]:hidden',
@@ -181,7 +182,7 @@ function ResponseCell({
             avatarUrl={avatarUrl}
             monogram={monogram}
             size={24}
-            tone={authorSupplied ? 'base' : 'neutral'}
+            tone={authorSupplied ? 'accent' : 'neutral'}
           />
           <span className="text-[13px] font-medium text-neutral-300">{name}</span>
         </div>

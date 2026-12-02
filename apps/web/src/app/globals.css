@@ -643,7 +643,7 @@
     text-overflow: ellipsis;
   }
 
-  .chip-base {
+  .chip-accent {
     border-color: var(--color-accent-700);
     background: var(--color-accent-900);
     color: var(--color-accent-200);
@@ -666,7 +666,7 @@
     content: attr(data-initials);
   }
 
-  .monogram-base {
+  .monogram-accent {
     background: var(--color-accent-800);
     color: var(--color-accent-100);
   }

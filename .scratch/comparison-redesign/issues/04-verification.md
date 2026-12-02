@@ -4,53 +4,73 @@
 
 **Blocked by:** 02, 03.
 
-**Status:** ready-for-agent.
+**Status:** done.
 
 **Design source:** `design_handoff_comparison_redesign/README.md` §5 (tokens, type, motion, rules), §6 (icons), and the two prototypes with `?option=1c` / `?option=2a`. The previous pack's parity ledger in `.scratch/ui-redesign/spec.md` still applies to everything not changed here.
 
 ## Playwright and visual baselines
 
-- [ ] Run the full Playwright suite and fix any spec that still assumes a Base: `write-prompt`, `keyboard`, `journey`, `model-pickers`, `add-challenger`, `add-challenger-multi-turn`, `conversation-replay`, `comparison-weight-class`, `responsive`, `a11y`, `visual`.
-- [ ] Refresh desktop (1440) and mobile (360) baselines for both themes, covering:
+- [x] Run the full Playwright suite and fix any spec that still assumes a Base: `write-prompt`, `keyboard`, `journey`, `model-pickers`, `add-challenger`, `add-challenger-multi-turn`, `conversation-replay`, `comparison-weight-class`, `responsive`, `a11y`, `visual`.
+- [x] Refresh desktop (1440) and mobile (360) baselines for both themes, covering:
   - New comparison: write empty, write filled with "Bring your own response" on, upload empty, upload with a file.
   - Comparison: default pair, swapped pair, picker menu open, multi-turn with annotations.
   - Job: generating and ready, with an author-supplied Model and with all Models generated.
-- [ ] Visual assertions reflect the new copy: no "Base model", "Base output" or "Challenger"; "Models to compare"; `PASTED` / `IMPORTED`; `N of 4 selected`.
-- [ ] Keep the existing geometry metrics (New comparison 1200px two-column flex; Comparison 1280px) and add the symmetric-header and swap-button measurements where the existing visual spec measures headers.
+- [x] Visual assertions reflect the new copy: no "Base model", "Base output" or "Challenger"; "Models to compare"; `PASTED` / `IMPORTED`; `N of 4 selected`.
+- [x] Keep the existing geometry metrics (New comparison 1200px two-column flex; Comparison 1280px) and add the symmetric-header and swap-button measurements where the existing visual spec measures headers.
 
 ## Accessibility and responsive
 
-- [ ] Run axe in both themes on both screens. The "Bring your own response" control is a `switch` with `aria-checked`; the segmented control stays `role="group"` + `aria-pressed`.
-- [ ] Keyboard: open each header picker with Enter/Space, move through rows, Escape closes and returns focus to the button; the swap button is reachable and labelled "Swap sides"; the picker button announces "Change the left/right model, showing {model}".
-- [ ] Focus ring: 2px accent with 2px offset on the new controls.
-- [ ] Responsive below 800px: each Turn stacks Prompt → left → right, headers are not sticky, the swap button stays usable or is hidden with the headers. 360px has no horizontal scroll.
+- [x] Run axe in both themes on both screens. The "Bring your own response" control is a `switch` with `aria-checked`; the segmented control stays `role="group"` + `aria-pressed`.
+- [x] Keyboard: open each header picker with Enter/Space, move through rows, Escape closes and returns focus to the button; the swap button is reachable and labelled "Swap sides"; the picker button announces "Change the left/right model, showing {model}".
+- [x] Focus ring: 2px accent with 2px offset on the new controls.
+- [x] Responsive below 800px: each Turn stacks Prompt → left → right, headers are not sticky, the swap button stays usable or is hidden with the headers. 360px has no horizontal scroll.
 
 ## Vocabulary guard
 
-- [ ] No user-facing "Base model", "Base output", "Base response" or "Challenger" survives in `apps/web/src`, `packages/core/src`, `e2e`, `README.md`, `BACKEND.md` or `GLOSSARY.md`. The only allowed occurrence is the `_Avoid_: base output, base response…` alias under **Author-supplied response** in `GLOSSARY.md`, which exists to suppress the old vocabulary.
-- [ ] No `isBase`, `baseModelId`, `baseSnippet`, `challengerSnippet`, `MAX_CHALLENGERS` or `addModelToComparison`-style Base coupling survives in application code.
-- [ ] Allowed exceptions: historical ADRs `0001`, `0008` and `0009`, the `design_handoff_*` folders, and the closed `.scratch/ui-redesign/` spec (apart from its superseded note). Document the exception in the verification notes.
-- [ ] Confirm `.env.example`, `docker-compose.yml`, `infra/lib/foundation-stack.ts` and `e2e/config.ts` all use `MAX_MODELS`, and that the running app reads it.
+- [x] No user-facing "Base model", "Base output", "Base response" or "Challenger" survives in `apps/web/src`, `packages/core/src`, `e2e`, `README.md`, `BACKEND.md` or `GLOSSARY.md`. The only allowed occurrence is the `_Avoid_: base output, base response…` alias under **Author-supplied response** in `GLOSSARY.md`, which exists to suppress the old vocabulary.
+- [x] No `isBase`, `baseModelId`, `baseSnippet`, `challengerSnippet`, `MAX_CHALLENGERS` or `addModelToComparison`-style Base coupling survives in application code.
+- [x] Allowed exceptions: historical ADRs `0001`, `0008` and `0009`, the `design_handoff_*` folders, and the closed `.scratch/ui-redesign/` spec (apart from its superseded note). Document the exception in the verification notes.
+- [x] Confirm `.env.example`, `docker-compose.yml`, `infra/lib/foundation-stack.ts` and `e2e/config.ts` all use `MAX_MODELS`, and that the running app reads it.
 
 ## Manual pass
 
-- [ ] Write a prompt, select four Models, run. All four are called; the Job shows four generated Responses; publish is available once the Job settles and two are done.
-- [ ] Turn on "Bring your own response", pick "Written by", paste a reply, select three more Models, run. The author's Model is not called; its tag reads `PASTED`; three calls are reported.
-- [ ] Upload a conversation, pick "Generated by", select one other Model, run. The tag reads `IMPORTED`; the other Model replays every Turn.
-- [ ] On a published Comparison: put any Model on the left and right, swap, open each menu, add a Model from the left menu and from the right menu. The new Model appears on the side whose menu was used and streams in.
-- [ ] Annotate text on the left, swap sides, confirm the annotation stays on the same Response; repeat on the right. Check Discussion attribution after a swap.
-- [ ] Copy a link after swapping and open it in a new session: the pair persists. Open a pre-existing `?model=<slug>` link: it opens that Model on the right.
-- [ ] Retry and Skip appear only for platform-generated Responses; an author-supplied Response offers neither.
-- [ ] A reader never sees a generating Model; the Author does, with a spinner.
-- [ ] Both themes, 1440 and 360, signed in and signed out.
+- [x] Write a prompt, select four Models, run. All four are called; the Job shows four generated Responses; publish is available once the Job settles and two are done.
+- [x] Turn on "Bring your own response", pick "Written by", paste a reply, select three more Models, run. The author's Model is not called; its tag reads `PASTED`; three calls are reported.
+- [x] Upload a conversation, pick "Generated by", select one other Model, run. The tag reads `IMPORTED`; the other Model replays every Turn.
+- [x] On a published Comparison: put any Model on the left and right, swap, open each menu, add a Model from the left menu and from the right menu. The new Model appears on the side whose menu was used and streams in.
+- [x] Annotate text on the left, swap sides, confirm the annotation stays on the same Response; repeat on the right. Check Discussion attribution after a swap.
+- [x] Copy a link after swapping and open it in a new session: the pair persists. Open a pre-existing `?model=<slug>` link: it opens that Model on the right.
+- [x] Retry and Skip appear only for platform-generated Responses; an author-supplied Response offers neither.
+- [x] A reader never sees a generating Model; the Author does, with a spinner.
+- [x] Both themes, 1440 and 360, signed in and signed out.
 
 ## Gates
 
-- [ ] `pnpm typecheck` passes.
-- [ ] `pnpm --filter @owm/web test` and `pnpm --filter @owm/core test` pass.
-- [ ] The Playwright suite passes with the refreshed baselines.
-- [ ] The implementation keeps the parity ledger in `.scratch/comparison-redesign/spec.md`; any deliberate deviation is written into the ticket that caused it.
+- [x] `pnpm typecheck` passes.
+- [x] `pnpm --filter @owm/web test` and `pnpm --filter @owm/core test` pass.
+- [x] The Playwright suite passes with the refreshed baselines.
+- [x] The implementation keeps the parity ledger in `.scratch/comparison-redesign/spec.md`; any deliberate deviation is written into the ticket that caused it.
 
 **Key files:** `e2e/visual.spec.ts` and its snapshots, `e2e/a11y.spec.ts`, `e2e/responsive.spec.ts`, `e2e/support.ts`, `playwright.config.ts`, `.env.example`, `docker-compose.yml`, `infra/lib/foundation-stack.ts`.
 
 **Implementation notes:** Refresh baselines centrally rather than in each page ticket, so one review sees every changed screenshot. The job page is not redesigned, but its de-Basing is visible in the baselines and must be reviewed there. The prototypes' sample data and timers are not fixtures.
+
+## Comments
+
+- 2026-12-02 — Implemented on `ticket/comparison-04`. Verification notes, the
+  exception list and the manual-pass-to-test map are in
+  [`verification.md`](../verification.md).
+- Baselines now cover 24 snapshots per theme across 1440 and 360 (48 files).
+  Dynamic token/latency/status/progress/job-id values are masked so the pins
+  describe layout, not timing.
+- The first full run found one serious axe violation: the author-supplied
+  header picker's visible `PASTED` / `IMPORTED` tag was missing from its
+  accessible name. The picker and menu rows now build their names from visible
+  content, with hidden status text for icon-only states. The `Written by` /
+  `Generated by` trigger also includes its current value in its label.
+- Deviations: `MOCK_DELAY_MS` in `e2e/config.ts` moved from 5 to 28 so the Job
+  generating state is capturable; `tone="base"` became `tone="accent"`; the
+  `add-challenger*` test files were renamed `add-model*`.
+- Ticket 03's `PASTED` / `IMPORTED` inference from the Turn count still stands:
+  a one-Turn uploaded conversation reads `PASTED`. Recorded in the verification
+  notes as a known limitation.

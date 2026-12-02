@@ -102,7 +102,7 @@ export function ComparisonPreview({
                 avatarUrl={first?.avatarUrl}
                 monogram={first?.monogram ?? '–'}
                 size={20}
-                tone="base"
+                tone="accent"
               />
               <span className="truncate">{first?.name ?? 'Model'}</span>
             </div>
@@ -152,6 +152,7 @@ export function ComparisonPreview({
           <span className="text-neutral-200">@{handle}</span>
           <span>·</span>
           <span
+            data-preview-status
             className={cn(
               'flex items-center gap-1.5',
               ready

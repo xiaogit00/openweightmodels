@@ -3,9 +3,9 @@ import { expect, test } from '@playwright/test';
 test('replay a three-Turn Conversation and read it as a transcript', async ({ page }) => {
   const title = `E2E conversation ${Date.now()}`;
   const script = [
-    { prompt: 'First question about queues', authorOutput: 'BASE ONE: a queue bounds memory.' },
-    { prompt: 'Second question about backpressure', authorOutput: 'BASE TWO: reject early.' },
-    { prompt: 'Third question about fairness', authorOutput: 'BASE THREE: use FIFO.' },
+    { prompt: 'First question about queues', authorOutput: 'AUTHOR ONE: a queue bounds memory.' },
+    { prompt: 'Second question about backpressure', authorOutput: 'AUTHOR TWO: reject early.' },
+    { prompt: 'Third question about fairness', authorOutput: 'AUTHOR THREE: use FIFO.' },
   ];
 
   // Ana keeps this job notification away from the journey's Mira mailbox.
@@ -17,18 +17,18 @@ test('replay a three-Turn Conversation and read it as a transcript', async ({ pa
   const { models } = (await modelsResponse.json()) as {
     models: Array<{ id: string; slug: string }>;
   };
-  const base = models.find((model) => model.slug === 'llama-3-3-70b');
+  const authorModel = models.find((model) => model.slug === 'llama-3-3-70b');
   const generatedModel = models.find((model) => model.slug === 'qwen-3-8-27b');
-  expect(base).toBeTruthy();
+  expect(authorModel).toBeTruthy();
   expect(generatedModel).toBeTruthy();
 
   const form = new FormData();
   form.set('turns', JSON.stringify(script));
-  form.set('author_model_id', base!.id);
+  form.set('author_model_id', authorModel!.id);
   form.set('title', title);
   form.set('effort', '1');
   form.append('categories', 'Coding');
-  form.append('model_ids', base!.id);
+  form.append('model_ids', authorModel!.id);
   form.append('model_ids', generatedModel!.id);
 
   const created = await page.request.post('/api/comparisons', { multipart: form });

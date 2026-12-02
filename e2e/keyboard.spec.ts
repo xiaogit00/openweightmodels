@@ -191,6 +191,68 @@ test.describe('keyboard operation', () => {
     await expect(trigger).toBeFocused();
   });
 
+  test('both Comparison header pickers work from the keyboard and the swap button is labelled', async ({
+    page,
+  }) => {
+    await signInAs(page, 'mira');
+    const comparison = await annotatedComparison(page);
+    await page.goto(`/comparisons/${comparison.id}`);
+
+    const left = page.locator('[data-model-picker][data-side="left"]');
+    const right = page.locator('[data-model-picker][data-side="right"]');
+    await expect(left).toHaveAccessibleName(/Change the left model, showing/);
+    await expect(right).toHaveAccessibleName(/Change the right model, showing/);
+
+    // Enter opens the left picker. ArrowDown leaves the search field for the
+    // first response row; ArrowUp/Down move between rows and Escape returns
+    // focus to the button that opened it.
+    const menu = page.locator('[data-add-menu][data-side="left"]');
+    await left.focus();
+    const pickerRing = await left.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { width: style.outlineWidth, offset: style.outlineOffset };
+    });
+    expect(pickerRing).toEqual({ width: '2px', offset: '2px' });
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeVisible();
+    const rows = menu.locator('[data-model-tab]');
+    // The current side's Model takes focus; arrows move through the rows.
+    await expect(rows.first()).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(rows.nth(1)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(rows.first()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(left).toBeFocused();
+
+    // Space opens the right picker, which is the same menu labelled for its side.
+    await right.focus();
+    await page.keyboard.press('Space');
+    const rightMenu = page.locator('[data-add-menu][data-side="right"]');
+    await expect(rightMenu).toBeVisible();
+    await expect(rightMenu.getByText('SHOW ON RIGHT · 4 RESPONSES')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(rightMenu).toBeHidden();
+    await expect(right).toBeFocused();
+
+    // The swap button is reachable, labelled, has the shared focus ring and
+    // really exchanges the pair.
+    const swap = page.locator('[data-swap-sides]');
+    await expect(swap).toHaveAccessibleName('Swap sides');
+    await swap.focus();
+    await expect(swap).toBeFocused();
+    const ring = await swap.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { width: style.outlineWidth, offset: style.outlineOffset };
+    });
+    expect(ring).toEqual({ width: '2px', offset: '2px' });
+    await page.keyboard.press('Enter');
+    await expect(left).toContainText('Qwen3.8 27B');
+    await expect(right).toContainText('Llama 3.3 70B');
+    await expect(page).toHaveURL(/[?&]l=qwen-3-8-27b/);
+  });
+
   test('admin takedown panels take focus and Escape returns it to the trigger', async ({
     page,
   }) => {
@@ -279,6 +341,11 @@ test.describe('keyboard operation', () => {
       name: /Bring your own response/,
     });
     await bringYourOwn.focus();
+    const switchRing = await bringYourOwn.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { width: style.outlineWidth, offset: style.outlineOffset };
+    });
+    expect(switchRing).toEqual({ width: '2px', offset: '2px' });
     await page.keyboard.press('Enter');
     await expect(bringYourOwn).toHaveAttribute('aria-checked', 'true');
 
