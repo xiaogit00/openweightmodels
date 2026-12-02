@@ -114,11 +114,10 @@ export function ModelPicker({
   );
   const showsAdd = canAdd && !atCap && models.length > 0;
   const meta = activeMeta(active);
-  const sideLabel = side === 'left' ? 'left' : 'right';
   const otherLabel = side === 'left' ? 'On right · swap' : 'On left · swap';
   const title = active
-    ? `Change the ${sideLabel} model, showing ${active.model.name}`
-    : `Change the ${sideLabel} model`;
+    ? `Change the ${side} model, showing ${active.model.name}`
+    : `Change the ${side} model`;
   const authorTag =
     active && active.model.slug === authorModelSlug ? provenance : null;
 

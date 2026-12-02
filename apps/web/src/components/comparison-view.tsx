@@ -6,6 +6,7 @@ import { isPendingResponse } from '@owm/core/client';
 import { signInPath } from '@/lib/next-path';
 import {
   assignSide,
+  otherSide,
   reconcileSides,
   resolveSides,
   swapSides,
@@ -914,7 +915,7 @@ export function ComparisonView(props: ComparisonPageData) {
               item.turn.position < responseView.turn.position,
           );
           if (!keptEarlierTurn) {
-            const otherSlug = sides[skippedSide === 'left' ? 'right' : 'left'];
+            const otherSlug = sides[otherSide(skippedSide)];
             const fallback = visibleModels.find(
               (item) =>
                 item.model.slug !== skipped &&
@@ -937,7 +938,8 @@ export function ComparisonView(props: ComparisonPageData) {
     }
   };
 
-  const writeSidesToUrl = (next: SidePair) => {
+  /** Point a URL at the pair, dropping the legacy single-Model parameter. */
+  const urlWithSides = (next: SidePair) => {
     const url = new URL(window.location.href);
     if (next.left) url.searchParams.set('l', next.left);
     else url.searchParams.delete('l');
@@ -945,6 +947,11 @@ export function ComparisonView(props: ComparisonPageData) {
     else url.searchParams.delete('r');
     // Old links still open, but every link written from now on carries the pair.
     url.searchParams.delete('model');
+    return url;
+  };
+
+  const writeSidesToUrl = (next: SidePair) => {
+    const url = urlWithSides(next);
     window.history.replaceState(null, '', `${url.pathname}${url.search}`);
   };
 
@@ -974,13 +981,7 @@ export function ComparisonView(props: ComparisonPageData) {
   };
 
   const copyLink = async () => {
-    const url = new URL(window.location.href);
-    if (sides.left) url.searchParams.set('l', sides.left);
-    else url.searchParams.delete('l');
-    if (sides.right) url.searchParams.set('r', sides.right);
-    else url.searchParams.delete('r');
-    url.searchParams.delete('model');
-    await navigator.clipboard.writeText(url.toString());
+    await navigator.clipboard.writeText(urlWithSides(sides).toString());
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
@@ -1085,8 +1086,6 @@ export function ComparisonView(props: ComparisonPageData) {
               copiedResponseId={copiedResponseId}
               onCopyResponse={(response) => void copyResponse(response)}
               picker={{
-                left: leftModel,
-                right: rightModel,
                 responses: visibleModels,
                 replayInProgress,
                 authorModelSlug,

@@ -72,16 +72,4 @@ export function modelDisabled(
   return !modelIds.includes(modelId) && modelIds.length >= maxModels;
 }
 
-export function toggleModel(
-  modelId: string,
-  authorModelId: string | null,
-  modelIds: readonly string[],
-  maxModels = DEFAULT_MAX_MODELS,
-): string[] {
-  if (modelId === authorModelId) return [...modelIds];
-  if (modelIds.includes(modelId)) {
-    return modelIds.filter((id) => id !== modelId);
-  }
-  if (modelIds.length >= maxModels) return [...modelIds];
-  return [...modelIds, modelId];
-}
+

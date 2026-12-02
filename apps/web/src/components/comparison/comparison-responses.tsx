@@ -4,7 +4,7 @@ import { Check, Copy, WarningCircle } from '@phosphor-icons/react';
 import { isPendingResponse } from '@owm/core/client';
 import type { AnnotationView, Block } from '@owm/core/client';
 import { cn } from '@/lib/utils';
-import type { ComparisonSide } from '@/lib/comparison-sides';
+import { otherSide, type ComparisonSide } from '@/lib/comparison-sides';
 import { MarkdownView } from '../markdown-view';
 import { MicroLabel } from '../ui/micro-label';
 import { ModelIcon } from '../ui/model-icon';
@@ -30,8 +30,6 @@ export type ComparisonSidesPicker = Pick<
   | 'addError'
   | 'turnCount'
 > & {
-  left: ComparisonResponseView | null;
-  right: ComparisonResponseView | null;
   openMenu: ComparisonSide | null;
   onOpenChange: (side: ComparisonSide, open: boolean) => void;
   onAssign: (side: ComparisonSide, slug: string) => void;
@@ -316,7 +314,7 @@ export function ComparisonResponses({
     <ModelPicker
       side={side}
       active={sides[side]}
-      other={sides[side === 'left' ? 'right' : 'left']}
+      other={sides[otherSide(side)]}
       responses={picker.responses}
       replayInProgress={picker.replayInProgress}
       authorModelSlug={picker.authorModelSlug}

@@ -883,9 +883,13 @@ export function NewComparisonClient({
         ? { ...turn, prompt }
         : turn,
   );
-  // Write mode has one Turn, and its Prompt is the whole input estimate.
+  // Write mode has one Turn, and its Prompt is the whole input estimate. A
+  // pasted reply only counts while the switch is on; the text is kept for the
+  // author if they turn it back on, but it is not sent.
   const estimateTurns: ConversationTurnInput[] =
-    tab === 'upload' ? previewTurns : [{ prompt, authorOutput }];
+    tab === 'upload'
+      ? previewTurns
+      : [{ prompt, authorOutput: own === 'paste' ? authorOutput : '' }];
   const estimatedTokens = estimateConversationInputTokens(estimateTurns);
 
   // The aside treats the author-supplied Model as the first peer, so its

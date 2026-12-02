@@ -9,6 +9,11 @@
  */
 export type ComparisonSide = 'left' | 'right';
 
+/** The side opposite `side`; the pair always has exactly two. */
+export function otherSide(side: ComparisonSide): ComparisonSide {
+  return side === 'left' ? 'right' : 'left';
+}
+
 export type SidePair = {
   left: string | null;
   right: string | null;
@@ -99,8 +104,7 @@ export function resolveSides(
  */
 export function assignSide(pair: SidePair, side: ComparisonSide, slug: string): SidePair {
   if (pair[side] === slug) return pair;
-  const other: ComparisonSide = side === 'left' ? 'right' : 'left';
-  if (pair[other] === slug) return { left: pair.right, right: pair.left };
+  if (pair[otherSide(side)] === slug) return swapSides(pair);
   return { ...pair, [side]: slug };
 }
 

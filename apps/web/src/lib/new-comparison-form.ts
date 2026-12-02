@@ -8,7 +8,11 @@
  * again, so the set itself never needs reordering.
  */
 
-import { estimateConversationCalls, MAX_PROMPT_CHARS } from '@owm/core/client';
+import {
+  estimateConversationCalls,
+  MAX_PROMPT_CHARS,
+  MIN_MODELS,
+} from '@owm/core/client';
 
 export type ComparisonTab = 'write' | 'upload';
 export type OwnResponse = 'paste' | 'import';
@@ -148,14 +152,14 @@ export function selectionMeta(
     helper = `${modelName(models, author)} uses your pasted output. The others run on their hosted APIs.`;
   } else if (state.own === 'import' && author) {
     helper = 'Every other model replays each turn of your conversation.';
-  } else if (state.selected.length >= 2) {
+  } else if (state.selected.length >= MIN_MODELS) {
     helper =
       'Every selected model runs on its hosted API. Readers can swap either side.';
   } else {
     helper = 'Pick at least two models. Each one is called once per turn.';
   }
 
-  return { countLabel, helper, authorModelId: author };
+  return { countLabel, helper };
 }
 
 function plural(count: number, singular: string) {
@@ -206,21 +210,19 @@ export function describeNewComparison(
       hint = 'Choose which model wrote the pasted output';
     } else if (input.own === 'paste' && !input.authorOutput.trim()) {
       hint = `Paste ${modelName(input.models, input.ownId)}'s output to continue`;
-    } else if (input.selected.length < 2) {
+    } else if (input.selected.length < MIN_MODELS) {
       hint = 'Pick at least two models to run';
     }
   } else if (!input.hasFile) {
     hint = 'Upload a conversation to continue';
   } else if (!input.ownId) {
     hint = 'Choose which model generated the conversation';
-  } else if (input.selected.length < 2) {
+  } else if (input.selected.length < MIN_MODELS) {
     hint = 'Pick at least two models to run';
   }
 
   const ready = hint === null;
-  if (ready) {
-    hint = `${plural(calls, 'hosted API call')} · ~${slowestEtaSeconds}s`;
-  }
+  const hintText = hint ?? `${plural(calls, 'hosted API call')} · ~${slowestEtaSeconds}s`;
 
   const estimate = `${plural(input.turnCount, 'turn')} × ${plural(
     generated.length,
@@ -246,9 +248,9 @@ export function describeNewComparison(
               (input.own !== 'paste' ||
                 (Boolean(input.ownId) && Boolean(input.authorOutput.trim()))),
           ),
-    stepTwoDone: input.selected.length >= 2,
+    stepTwoDone: input.selected.length >= MIN_MODELS,
     ready,
-    hint: hint!,
+    hint: hintText,
     estimate,
   };
 }

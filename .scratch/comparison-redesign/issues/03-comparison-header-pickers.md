@@ -4,7 +4,7 @@
 
 **Blocked by:** 01.
 
-**Status:** ready-for-agent.
+**Status:** done.
 
 **Design source:** §2 of `design_handoff_comparison_redesign/README.md` and `design_handoff_comparison_redesign/design-reference/Comparison v2.dc.html?option=2a`, with `&scenario=multi-turn`, `&ann=1`, `&theme=light`. Implement only 2a; leave out the DESIGN OPTION bar and 2b. The prototype's generated turn cells and timers are demo behaviour.
 
@@ -62,3 +62,7 @@
 **Implementation notes:** `comparison-view.tsx` already keeps the right-side slug in local state and writes `?model` with `history.replaceState`; extend that to an `l`/`r` pair rather than adding a router round-trip. The menu is one component rendered twice, keyed by side. Annotation anchoring and Discussion attribution are column-independent; do not add side-scoped keys.
 
 **Out of scope:** New comparison, backend or schema changes, an N-way view, and any redesign of the page head, Turn rail or Discussion.
+
+## Comments
+
+Implemented on `ticket/comparison-03` (merged). Deviation: the `PASTED` / `IMPORTED` label is inferred from the Turn count (`turns.length > 1`), because only `responses.source` (`author` | `platform`) is stored and persisting the creation mode is out of scope. A one-Turn uploaded conversation therefore renders `PASTED`. Storing the mode would be the clean fix if that matters; ticket 04 should keep it in mind for the manual pass.

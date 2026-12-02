@@ -5,7 +5,6 @@ import {
   matchVendorModels,
   modelDisabled,
   resolveMaxModels,
-  toggleModel,
 } from '../src/domain/new-comparison';
 import { MODEL_REGISTRY } from '../src/model-registry';
 
@@ -82,7 +81,6 @@ describe('matchVendorModels', () => {
 describe('peer model selection', () => {
   it('keeps the author-supplied Model in the peer set', () => {
     expect(modelDisabled('m-llama', 'm-llama', picked)).toBe(true);
-    expect(toggleModel('m-llama', 'm-llama', picked)).toEqual(picked);
   });
 
   it('disables every unselected tile at the configured maximum', () => {
@@ -92,24 +90,6 @@ describe('peer model selection', () => {
 
   it('keeps selected tiles clickable at the maximum so the author can deselect', () => {
     expect(modelDisabled('m-qwen', 'm-llama', picked)).toBe(false);
-  });
-
-  it('toggles a Model on and off without mutating the input', () => {
-    const current = ['m-llama', 'm-qwen'];
-    expect(toggleModel('m-deepseek', 'm-llama', current)).toEqual([
-      'm-llama',
-      'm-qwen',
-      'm-deepseek',
-    ]);
-    expect(toggleModel('m-qwen', 'm-llama', current)).toEqual(['m-llama']);
-    expect(current).toEqual(['m-llama', 'm-qwen']);
-  });
-
-  it('refuses a Model above the configured maximum', () => {
-    expect(toggleModel('m-phi', 'm-llama', picked)).toEqual(picked);
-    expect(toggleModel('m-phi', 'm-llama', picked.slice(0, 3), 3)).toEqual(
-      picked.slice(0, 3),
-    );
   });
 
   it('honours an operator-configured maximum', () => {
