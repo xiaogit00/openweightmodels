@@ -23,7 +23,7 @@ const exporter = [
   '',
   'message time: 2026-10-27 18:36:00',
   '',
-  'BASE ONE: a queue bounds memory.',
+  'REPLY ONE: a queue bounds memory.',
   '',
   '---',
   '',
@@ -39,7 +39,7 @@ const exporter = [
   '',
   'message time: 2026-10-27 18:36:45',
   '',
-  'BASE TWO: reject early.',
+  'REPLY TWO: reject early.',
   '- Keep the queue bounded.',
   '',
   '---',
@@ -58,6 +58,7 @@ test('import an AI Exporter conversation, confirm it, then replay every Turn', a
   expect(signedIn.ok()).toBeTruthy();
 
   await page.goto('/new');
+  await page.getByRole('button', { name: 'Upload a conversation' }).click();
   await page.locator('input[type=file]').setInputFiles({
     name: 'DeepSeek_export.md',
     mimeType: 'text/markdown',
@@ -84,8 +85,25 @@ test('import an AI Exporter conversation, confirm it, then replay every Turn', a
     .getByRole('option', { name: 'DeepSeek V4.1 Flash 1017' })
     .click();
   await page.getByRole('button', { name: /Qwen3\.8 27B/ }).click();
+  await expect(
+    page.getByText('2 of 4 selected · 1 imported', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page
+      .locator('[data-selected-models]')
+      .getByText('IMPORTED', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Every other model replays each turn of your conversation.'),
+  ).toBeVisible();
+  await expect(page.getByText(/2 hosted API calls · ~\d+s/)).toBeVisible();
+  await expect(
+    page.getByText(
+      '2 turns × 1 model = 2 calls · DeepSeek V4.1 Flash 1017 comes from your conversation',
+    ),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Coding', exact: true }).click();
-  await page.getByRole('button', { name: 'Schedule comparison' }).click();
+  await page.getByRole('button', { name: 'Run on 2 models' }).click();
 
   await expect(page).toHaveURL(/\/comparisons\/[^/]+\/job$/, { timeout: 30_000 });
   await expect(page.getByText('turn 2 of 2').first()).toBeVisible({ timeout: 30_000 });
@@ -97,8 +115,8 @@ test('import an AI Exporter conversation, confirm it, then replay every Turn', a
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
   await expect(page.locator('[data-turn-section]')).toHaveCount(2);
   await expect(page.locator('[data-turn-indicator]')).toHaveText('Turn 1 of 2');
-  await expect(page.getByText('BASE ONE: a queue bounds memory.').first()).toBeVisible();
-  await expect(page.getByText('BASE TWO: reject early.').first()).toBeVisible();
+  await expect(page.getByText('REPLY ONE: a queue bounds memory.').first()).toBeVisible();
+  await expect(page.getByText('REPLY TWO: reject early.').first()).toBeVisible();
 
   // The Board treats the Conversation by its first Prompt, shows the Turn
   // count, and previews the first author-supplied reply rather than the last.
@@ -107,8 +125,8 @@ test('import an AI Exporter conversation, confirm it, then replay every Turn', a
   await expect(card).toBeVisible();
   await expect(card).toContainText('First question about queues');
   await expect(card.locator('[data-card-turn-count]')).toHaveText('2 turns');
-  await expect(card).toContainText('BASE ONE: a queue bounds memory.');
-  await expect(card).not.toContainText('BASE TWO: reject early.');
+  await expect(card).toContainText('REPLY ONE: a queue bounds memory.');
+  await expect(card).not.toContainText('REPLY TWO: reject early.');
 
   // Leave the shared seed user's bell as clean as this test found it.
   await page.request.patch('/api/notifications', { data: { all: true } });

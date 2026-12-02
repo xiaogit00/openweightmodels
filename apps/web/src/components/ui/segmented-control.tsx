@@ -26,6 +26,7 @@ export function SegmentedControl<T extends string | number>({
   stretch = false,
   className,
   itemClassName,
+  activeItemClassName,
 }: {
   label: string;
   value: T | null;
@@ -34,6 +35,8 @@ export function SegmentedControl<T extends string | number>({
   stretch?: boolean;
   className?: string;
   itemClassName?: string;
+  /** Extra classes for the pressed button only. */
+  activeItemClassName?: string;
 }) {
   return (
     <div
@@ -51,7 +54,11 @@ export function SegmentedControl<T extends string | number>({
             aria-pressed={active}
             title={option.title}
             onClick={() => onChange(option.value)}
-            className={cn('segmented-item', itemClassName)}
+            className={cn(
+              'segmented-item',
+              itemClassName,
+              active && activeItemClassName,
+            )}
           >
             {option.icon}
             {option.label}

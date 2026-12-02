@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_MAX_MODELS,
-  describeSchedule,
   matchModelFromFrontMatter,
   matchVendorModels,
   modelDisabled,
@@ -19,13 +18,6 @@ const models = [
   { id: 'm-phi', slug: 'phi-4', displayName: 'Phi-4', etaSeconds: 4 },
 ];
 const picked = ['m-llama', 'm-qwen', 'm-deepseek', 'm-mistral'];
-const valid = {
-  hasFile: true,
-  authorModelId: 'm-llama',
-  modelIds: ['m-llama', 'm-qwen'],
-  prompt: 'Write a rate limiter.',
-  models,
-};
 
 describe('matchModelFromFrontMatter', () => {
   it('matches a registry slug case-insensitively', () => {
@@ -126,93 +118,5 @@ describe('peer model selection', () => {
     expect(resolveMaxModels(undefined)).toBe(DEFAULT_MAX_MODELS);
     expect(resolveMaxModels('nonsense')).toBe(DEFAULT_MAX_MODELS);
     expect(resolveMaxModels('0')).toBe(DEFAULT_MAX_MODELS);
-  });
-});
-
-describe('describeSchedule', () => {
-  it('explains that a file is missing', () => {
-    expect(
-      describeSchedule({ ...valid, hasFile: false, authorModelId: null, modelIds: [] }),
-    ).toMatchObject({ ready: false, hint: 'Upload a conversation to continue' });
-  });
-
-  it('asks for the author-supplied model once a file is loaded', () => {
-    expect(
-      describeSchedule({ ...valid, authorModelId: null, modelIds: [] }),
-    ).toMatchObject({ ready: false, hint: 'Pick the model that wrote it' });
-  });
-
-  it('asks for at least two Models once the author model is chosen', () => {
-    expect(describeSchedule({ ...valid, modelIds: ['m-llama'] })).toMatchObject({
-      ready: false,
-      hint: 'Choose at least two models to compare',
-    });
-  });
-
-  it('refuses an empty prompt instead of letting the server substitute the front-matter one', () => {
-    expect(describeSchedule({ ...valid, prompt: '   ' })).toMatchObject({
-      ready: false,
-      hint: 'Add a prompt to schedule',
-    });
-  });
-
-  it('refuses a prompt over the upload limit', () => {
-    expect(describeSchedule({ ...valid, prompt: 'x'.repeat(10_001) })).toMatchObject({
-      ready: false,
-      hint: 'Prompts are limited to 10,000 characters',
-    });
-  });
-
-  it('estimates the number of generated calls and the slowest ETA', () => {
-    expect(
-      describeSchedule({
-        ...valid,
-        modelIds: ['m-llama', 'm-qwen', 'm-deepseek'],
-      }),
-    ).toEqual({ ready: true, hint: '2 hosted API calls · ~9s' });
-  });
-
-  it('multiplies the call estimate by the Conversation Turn count', () => {
-    expect(
-      describeSchedule({
-        ...valid,
-        modelIds: ['m-llama', 'm-qwen', 'm-deepseek'],
-        turnCount: 3,
-      }),
-    ).toEqual({ ready: true, hint: '6 hosted API calls · ~9s' });
-  });
-
-  it('asks for a pasted reply on the write tab instead of a file', () => {
-    expect(
-      describeSchedule({
-        ...valid,
-        authorSource: 'write',
-        hasFile: false,
-        hasAuthorOutput: false,
-      }),
-    ).toMatchObject({ ready: false, hint: 'Paste the reply to continue' });
-  });
-
-  it('schedules a written prompt once the reply, author model and peer are present', () => {
-    expect(
-      describeSchedule({
-        ...valid,
-        authorSource: 'write',
-        hasFile: false,
-        hasAuthorOutput: true,
-      }),
-    ).toEqual({ ready: true, hint: '1 hosted API call · ~8s' });
-  });
-
-  it('still requires a prompt on the write tab', () => {
-    expect(
-      describeSchedule({
-        ...valid,
-        authorSource: 'write',
-        hasFile: false,
-        hasAuthorOutput: true,
-        prompt: '  ',
-      }),
-    ).toMatchObject({ ready: false, hint: 'Add a prompt to schedule' });
   });
 });

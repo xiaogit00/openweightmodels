@@ -27,6 +27,8 @@ export function ComparisonPreview({
   turnCount,
   firstSnippet,
   secondSnippet,
+  firstFallback,
+  secondFallback = 'Generated after scheduling',
   status,
   handle,
   note,
@@ -40,6 +42,10 @@ export function ComparisonPreview({
   turnCount?: number;
   firstSnippet?: string;
   secondSnippet?: string;
+  /** Italic placeholder when the first reply has not been written yet. */
+  firstFallback?: string;
+  /** Italic placeholder when the second reply has not been written yet. */
+  secondFallback?: string;
   status: { label: string; tone: 'draft' | 'generating' | 'ready' };
   handle: string;
   note: string;
@@ -100,8 +106,17 @@ export function ComparisonPreview({
               />
               <span className="truncate">{first?.name ?? 'Model'}</span>
             </div>
-            <div className="line-clamp-2 text-[13.5px] leading-[1.6] text-neutral-300">
-              {firstSnippet || 'Model response preview'}
+            <div
+              className={cn(
+                'line-clamp-2 text-[13.5px] leading-[1.6]',
+                firstSnippet
+                  ? 'text-neutral-300'
+                  : firstFallback
+                    ? 'italic text-neutral-400'
+                    : 'text-neutral-300',
+              )}
+            >
+              {firstSnippet || firstFallback || 'Model response preview'}
             </div>
           </div>
 
@@ -127,7 +142,7 @@ export function ComparisonPreview({
                   : 'italic text-neutral-400',
               )}
             >
-              {secondSnippet || 'Generated after scheduling'}
+              {secondSnippet || secondFallback}
             </div>
           </div>
         </div>
