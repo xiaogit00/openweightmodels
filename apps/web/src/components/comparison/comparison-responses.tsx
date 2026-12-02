@@ -83,6 +83,13 @@ function blocksToText(blocks: Block[]): string {
           .join('\n');
       }
       if (block.type === 'blockquote') return blocksToText(block.blocks);
+      if (block.type === 'table') {
+        return [block.header, ...block.rows]
+          .map((row) =>
+            row.map((cell) => cell.map((run) => run.text).join('')).join(' | '),
+          )
+          .join('\n');
+      }
       return '';
     })
     .filter(Boolean)

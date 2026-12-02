@@ -212,6 +212,49 @@ export function MarkdownView(props: Props) {
             </Tag>
           );
         }
+        if (block.type === 'table') {
+          return (
+            <div
+              key={index}
+              role="region"
+              aria-label="Table"
+              tabIndex={0}
+              className="overflow-x-auto rounded-md border border-neutral-800"
+            >
+              <table className="w-full border-collapse text-left text-[13.5px] leading-[1.6]">
+                <thead className="bg-surface text-neutral-400">
+                  <tr>
+                    {block.header.map((cell, cellIndex) => (
+                      <th
+                        key={cellIndex}
+                        scope="col"
+                        className="px-3 py-2 align-top font-medium"
+                        style={{ textAlign: block.align[cellIndex] ?? undefined }}
+                      >
+                        <Inline runs={cell} {...props} />
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {block.rows.map((row, rowIndex) => (
+                    <tr key={rowIndex} className="border-t border-neutral-800 align-top">
+                      {row.map((cell, cellIndex) => (
+                        <td
+                          key={cellIndex}
+                          className="px-3 py-2 text-neutral-100"
+                          style={{ textAlign: block.align[cellIndex] ?? undefined }}
+                        >
+                          <Inline runs={cell} {...props} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        }
         if (block.type === 'blockquote') {
           return (
             <blockquote

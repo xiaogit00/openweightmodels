@@ -135,6 +135,39 @@ describe('code blocks', () => {
   });
 });
 
+describe('tables', () => {
+  const markdown = [
+    '| Airline | Price |',
+    '| --- | ---: |',
+    '| Scoot | S$114 |',
+    '| KLM | S$207 |',
+  ].join('\n');
+
+  it('parses a GFM table into structured cells instead of raw source', () => {
+    const table = buildBlocks(markdown).find((block) => block.type === 'table');
+
+    expect(table).toMatchObject({
+      type: 'table',
+      align: [null, 'right'],
+      header: [[{ text: 'Airline' }], [{ text: 'Price' }]],
+      rows: [
+        [[{ text: 'Scoot' }], [{ text: 'S$114' }]],
+        [[{ text: 'KLM' }], [{ text: 'S$207' }]],
+      ],
+    });
+  });
+
+  it('keeps table cells annotatable at their source offsets', () => {
+    const start = markdown.indexOf('Scoot');
+
+    expect(validateAnnotationRange(markdown, start, start + 'Scoot'.length)).toEqual({
+      quote: 'Scoot',
+      start,
+      end: start + 'Scoot'.length,
+    });
+  });
+});
+
 describe('range validation', () => {
   const markdown = 'Hello world';
 

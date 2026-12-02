@@ -1,4 +1,5 @@
 import { unified } from 'unified';
+import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 
 export type InlineMarks = {
@@ -20,6 +21,12 @@ export type Block =
   | { type: 'heading'; depth: number; runs: Run[] }
   | { type: 'code'; text: string; start: number; annotatable: boolean; lang?: string }
   | { type: 'list'; ordered: boolean; items: Run[][] }
+  | {
+      type: 'table';
+      align: Array<'left' | 'right' | 'center' | null>;
+      header: Run[][];
+      rows: Run[][][];
+    }
   | { type: 'blockquote'; blocks: Block[] }
   | { type: 'hr' };
 
@@ -44,11 +51,12 @@ type BlockNode = Positioned & {
   value?: string;
   lang?: string | null;
   ordered?: boolean | null;
+  align?: Array<'left' | 'right' | 'center' | null>;
   children?: BlockNode[];
   data?: unknown;
 };
 
-const parser = unified().use(remarkParse);
+const parser = unified().use(remarkParse).use(remarkGfm);
 
 function parseTree(markdown: string) {
   return parser.parse(markdown) as unknown as { children: BlockNode[] };
@@ -221,6 +229,12 @@ function listItemRuns(node: BlockNode, content: string): Run[] {
   return runs;
 }
 
+function tableCells(node: BlockNode | undefined, content: string): Run[][] {
+  return (node?.children ?? []).map((cell) =>
+    inlineRuns(cell.children as InlineNode[], content),
+  );
+}
+
 function blockNodes(nodes: BlockNode[], content: string): Block[] {
   const blocks: Block[] = [];
 
@@ -275,21 +289,13 @@ function blockNodes(nodes: BlockNode[], content: string): Block[] {
         break;
       }
       case 'table': {
-        const start = startOf(node);
-        const end = endOf(node);
-        if (start !== null && end !== null) {
-          blocks.push({
-            type: 'paragraph',
-            runs: [
-              {
-                text: content.slice(start, end),
-                start,
-                annotatable: false,
-                marks: {},
-              },
-            ],
-          });
-        }
+        const [header, ...rows] = node.children ?? [];
+        blocks.push({
+          type: 'table',
+          align: node.align ?? [],
+          header: tableCells(header, content),
+          rows: rows.map((row) => tableCells(row, content)),
+        });
         break;
       }
       default:
@@ -336,6 +342,16 @@ export function collectAnnotatableRuns(blocks: Block[], out: AnnotatableRun[] = 
         for (const run of item) {
           if (run.annotatable) {
             out.push({ start: run.start, end: run.start + run.text.length, text: run.text });
+          }
+        }
+      }
+    } else if (block.type === 'table') {
+      for (const row of [block.header, ...block.rows]) {
+        for (const cell of row) {
+          for (const run of cell) {
+            if (run.annotatable) {
+              out.push({ start: run.start, end: run.start + run.text.length, text: run.text });
+            }
           }
         }
       }
