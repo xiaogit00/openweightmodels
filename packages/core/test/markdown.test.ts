@@ -168,6 +168,72 @@ describe('tables', () => {
   });
 });
 
+describe('math', () => {
+  it('parses inline LaTeX into a non-annotatable run', () => {
+    const markdown = 'Tweedie: $x_t = x_0 + \\sigma\\varepsilon$ works.';
+    const paragraph = buildBlocks(markdown).find((block) => block.type === 'paragraph');
+
+    expect(paragraph).toMatchObject({
+      type: 'paragraph',
+      runs: [
+        { text: 'Tweedie: ', annotatable: true },
+        {
+          text: 'x_t = x_0 + \\sigma\\varepsilon',
+          annotatable: false,
+          math: true,
+        },
+        { text: ' works.', annotatable: true },
+      ],
+    });
+
+    expect(annotatableRanges(markdown)).toEqual([
+      { start: 0, end: 9, text: 'Tweedie: ' },
+      { start: markdown.indexOf(' works.'), end: markdown.length, text: ' works.' },
+    ]);
+  });
+
+  it('keeps TeX underscores and asterisks out of markdown emphasis', () => {
+    const paragraph = buildBlocks('$a_b * c_d$').find((block) => block.type === 'paragraph');
+
+    expect(paragraph).toMatchObject({
+      runs: [{ text: 'a_b * c_d', math: true, annotatable: false, marks: {} }],
+    });
+  });
+
+  it('leaves a dollar price range as prose', () => {
+    const markdown = 'The price is $5 and the cost is $10.';
+    const paragraph = buildBlocks(markdown).find((block) => block.type === 'paragraph');
+
+    expect(paragraph).toMatchObject({
+      runs: [
+        { text: 'The price is ' },
+        { text: '$5 and the cost is $', annotatable: true, math: false },
+        { text: '10.' },
+      ],
+    });
+  });
+
+  it('parses display LaTeX as its own block', () => {
+    const markdown = '$$\\mathbb{E}[x_0 \\mid x_t] = x_t$$';
+    expect(buildBlocks(markdown)).toEqual([
+      { type: 'math', text: '\\mathbb{E}[x_0 \\mid x_t] = x_t', start: 0 },
+    ]);
+  });
+
+  it('keeps display math inside a sentence as a display run', () => {
+    const markdown = 'Formula: $$E = mc^2$$ follows.';
+    const paragraph = buildBlocks(markdown).find((block) => block.type === 'paragraph');
+
+    expect(paragraph).toMatchObject({
+      runs: [
+        { text: 'Formula: ' },
+        { text: 'E = mc^2', math: true, mathDisplay: true, annotatable: false },
+        { text: ' follows.' },
+      ],
+    });
+  });
+});
+
 describe('range validation', () => {
   const markdown = 'Hello world';
 

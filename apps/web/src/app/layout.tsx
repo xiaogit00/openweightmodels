@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import localFont from 'next/font/local';
 import { SiteFooter } from '@/components/site-footer';
 import { THEME_COOKIE, themeFromCookie } from '@/lib/theme';
+import 'katex/dist/katex.min.css';
 import './globals.css';
 
 // Self-hosted: next/font/google fetches at build time and both bundlers fail

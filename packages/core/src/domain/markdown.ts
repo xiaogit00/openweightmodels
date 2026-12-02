@@ -1,5 +1,6 @@
 import { unified } from 'unified';
 import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
 import remarkParse from 'remark-parse';
 
 export type InlineMarks = {
@@ -14,12 +15,17 @@ export type Run = {
   start: number;
   annotatable: boolean;
   marks: InlineMarks;
+  /** LaTeX source for a `$…$` or `$$…$$` run, rendered by the client. */
+  math?: boolean;
+  /** A `$$…$$` run reads as display math even inside a paragraph. */
+  mathDisplay?: boolean;
 };
 
 export type Block =
   | { type: 'paragraph'; runs: Run[] }
   | { type: 'heading'; depth: number; runs: Run[] }
   | { type: 'code'; text: string; start: number; annotatable: boolean; lang?: string }
+  | { type: 'math'; text: string; start: number }
   | { type: 'list'; ordered: boolean; items: Run[][] }
   | {
       type: 'table';
@@ -56,7 +62,7 @@ type BlockNode = Positioned & {
   data?: unknown;
 };
 
-const parser = unified().use(remarkParse).use(remarkGfm);
+const parser = unified().use(remarkParse).use(remarkGfm).use(remarkMath);
 
 function parseTree(markdown: string) {
   return parser.parse(markdown) as unknown as { children: BlockNode[] };
@@ -131,6 +137,31 @@ function inlineRuns(
       case 'delete':
         runs.push(...inlineRuns(node.children, content, marks));
         break;
+      case 'inlineMath': {
+        const start = startOf(node);
+        const end = endOf(node);
+        if (start === null || !node.value) break;
+        const raw = end === null ? '' : content.slice(start, end);
+        const display = raw.startsWith('$$');
+        // `$5 and the cost is $10` is a price range, not TeX. Display math is
+        // unambiguous; a single-dollar run padded with spaces and with no TeX
+        // syntax is prose. Keep it on screen exactly as the model wrote it.
+        const prose =
+          !display &&
+          /^\s|\s$/.test(node.value) &&
+          !/[\\_^{}]/.test(node.value);
+        runs.push({
+          text: prose ? raw : node.value,
+          start,
+          annotatable: prose,
+          marks,
+          math: !prose,
+          // remark-math parses a single-line `$$…$$` as inlineMath; the raw
+          // delimiters tell us the author meant display math.
+          mathDisplay: display,
+        });
+        break;
+      }
       case 'link':
         runs.push(
           ...inlineRuns(
@@ -241,7 +272,20 @@ function blockNodes(nodes: BlockNode[], content: string): Block[] {
   for (const node of nodes) {
     switch (node.type) {
       case 'paragraph': {
-        const runs = inlineRuns(node.children as InlineNode[], content);
+        const children = (node.children ?? []) as InlineNode[];
+        // A paragraph that is exactly one display-math expression becomes a
+        // display block, so it can break out of the text column and centre.
+        const only = children.length === 1 ? children[0] : null;
+        if (only?.type === 'inlineMath') {
+          const start = startOf(only);
+          const end = endOf(only);
+          const raw = start !== null && end !== null ? content.slice(start, end) : '';
+          if (start !== null && only.value && raw.startsWith('$$')) {
+            blocks.push({ type: 'math', text: only.value, start });
+            break;
+          }
+        }
+        const runs = inlineRuns(children, content);
         if (runs.length) blocks.push({ type: 'paragraph', runs });
         break;
       }
@@ -253,6 +297,13 @@ function blockNodes(nodes: BlockNode[], content: string): Block[] {
       case 'code': {
         const block = codeBlock(node, content);
         if (block) blocks.push(block);
+        break;
+      }
+      case 'math': {
+        const start = startOf(node);
+        if (start !== null && node.value) {
+          blocks.push({ type: 'math', text: node.value, start });
+        }
         break;
       }
       case 'list': {

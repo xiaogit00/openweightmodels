@@ -2,7 +2,7 @@
 
 import { Check, Copy, WarningCircle } from '@phosphor-icons/react';
 import { isPendingResponse } from '@owm/core/client';
-import type { AnnotationView, Block } from '@owm/core/client';
+import type { AnnotationView, Block, Run } from '@owm/core/client';
 import { cn } from '@/lib/utils';
 import { otherSide, type ComparisonSide } from '@/lib/comparison-sides';
 import { MarkdownView } from '../markdown-view';
@@ -66,19 +66,26 @@ function turnMeta(response: ComparisonResponseView | null | undefined) {
   return `${response.tokens.toLocaleString()} tok`;
 }
 
+function runText(run: Run): string {
+  if (!run.math) return run.text;
+  return `${run.mathDisplay ? '$$' : '$'}${run.text}${run.mathDisplay ? '$$' : '$'}`;
+}
+
 function blocksToText(blocks: Block[]): string {
   return blocks
     .map((block) => {
       if (block.type === 'paragraph' || block.type === 'heading') {
-        return block.runs.map((run) => run.text).join('');
+        return block.runs.map(runText).join('');
       }
       if (block.type === 'code') return block.text;
+      if (block.type === 'math') return `$$${block.text}$$`;
       if (block.type === 'list') {
         return block.items
-          .map((item, index) =>
-            `${block.ordered ? `${index + 1}. ` : '• '}${item
-              .map((run) => run.text)
-              .join('')}`,
+          .map(
+            (item, index) =>
+              `${block.ordered ? `${index + 1}. ` : '• '}${item
+                .map(runText)
+                .join('')}`,
           )
           .join('\n');
       }
@@ -86,7 +93,7 @@ function blocksToText(blocks: Block[]): string {
       if (block.type === 'table') {
         return [block.header, ...block.rows]
           .map((row) =>
-            row.map((cell) => cell.map((run) => run.text).join('')).join(' | '),
+            row.map((cell) => cell.map(runText).join('')).join(' | '),
           )
           .join('\n');
       }

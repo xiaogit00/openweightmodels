@@ -1,5 +1,7 @@
 'use client';
 
+import { useMemo } from 'react';
+import katex from 'katex';
 import type { AnnotationView, Block, Run } from '@owm/core/client';
 import { ANNOTATION_KIND_META } from '@owm/core/client';
 import { cn } from '@/lib/utils';
@@ -45,6 +47,34 @@ function externalLinkProps(href: string) {
     : {};
 }
 
+/**
+ * Render LaTeX with KaTeX. `throwOnError: false` keeps an invalid expression
+ * visible as its source instead of blanking the whole Response. KaTeX output
+ * is trusted markup built from the TeX string, not raw HTML from the model.
+ */
+function MathNode({ text, display }: { text: string; display: boolean }) {
+  const html = useMemo(
+    () =>
+      katex.renderToString(text, {
+        displayMode: display,
+        throwOnError: false,
+        strict: 'ignore',
+        trust: false,
+      }),
+    [text, display],
+  );
+
+  return (
+    <span
+      className={cn(
+        'max-w-full',
+        display ? 'block overflow-x-auto py-1' : 'inline-block align-baseline',
+      )}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}
+
 function RunText({
   run,
   responseId,
@@ -55,6 +85,10 @@ function RunText({
   onOpen,
   code = false,
 }: Props & { run: Run; code?: boolean }) {
+  if (run.math) {
+    return <MathNode text={run.text} display={Boolean(run.mathDisplay)} />;
+  }
+
   const marks = run.marks;
   const visible = annOn && run.annotatable
     ? annotations
@@ -232,6 +266,9 @@ export function MarkdownView(props: Props) {
             </pre>
           );
         }
+        if (block.type === 'math') {
+          return <MathNode key={index} text={block.text} display />;
+        }
         if (block.type === 'list') {
           const Tag = block.ordered ? 'ol' : 'ul';
           return (
@@ -310,6 +347,8 @@ export function MarkdownView(props: Props) {
                     <p key={innerIndex} className="m-0 text-[14.5px] leading-[1.7]">
                       <Inline runs={inner.runs} {...props} />
                     </p>
+                  ) : inner.type === 'math' ? (
+                    <MathNode key={innerIndex} text={inner.text} display />
                   ) : null,
                 )}
               </div>
