@@ -205,10 +205,98 @@ describe('math', () => {
     const paragraph = buildBlocks(markdown).find((block) => block.type === 'paragraph');
 
     expect(paragraph).toMatchObject({
+      runs: [{ text: markdown, annotatable: true }],
+    });
+    expect(annotatableRanges(markdown)).toEqual([
+      { start: 0, end: markdown.length, text: markdown },
+    ]);
+  });
+
+  it('does not let a dollar amount pair with the next price and swallow prose', () => {
+    const markdown =
+      '- **Scoot — ~US$130–131** (Direct, ~2h 55m). Cheapest examples: 19 Jan → 1 Feb ($130), 25 Jan → 5 Feb ($130), 20 Jan → 27 Jan ($131) per deals.airhint.com.';
+    const list = buildBlocks(markdown).find((block) => block.type === 'list');
+
+    expect(list).toMatchObject({
+      type: 'list',
+      items: [
+        [
+          {
+            text: 'Scoot — ~US$130–131',
+            annotatable: true,
+            marks: { bold: true },
+          },
+          {
+            text: ' (Direct, ~2h 55m). Cheapest examples: 19 Jan → 1 Feb ($130), 25 Jan → 5 Feb ($130), 20 Jan → 27 Jan ($131) per deals.airhint.com.',
+            annotatable: true,
+            marks: {},
+          },
+        ],
+      ],
+    });
+    expect(runTexts(markdown)).toEqual([
+      'Scoot — ~US$130–131',
+      ' (Direct, ~2h 55m). Cheapest examples: 19 Jan → 1 Feb ($130), 25 Jan → 5 Feb ($130), 20 Jan → 27 Jan ($131) per deals.airhint.com.',
+    ]);
+  });
+
+  it('leaves a currency range in a table cell as prose', () => {
+    const markdown = [
+      '| Airline | Price |',
+      '| --- | --- |',
+      '| Scoot | S$114–S$117 |',
+    ].join('\n');
+    const table = buildBlocks(markdown).find((block) => block.type === 'table');
+
+    expect(table).toMatchObject({
+      rows: [[[{ text: 'Scoot' }], [{ text: 'S$114–S$117', annotatable: true }]]],
+    });
+  });
+
+  it('does not treat an underscore between prices as TeX', () => {
+    const markdown = 'Fares from $5 at my_site.com and $10.';
+    const paragraph = buildBlocks(markdown).find((block) => block.type === 'paragraph');
+
+    expect(paragraph).toMatchObject({
+      runs: [{ text: markdown, annotatable: true }],
+    });
+  });
+
+  it('leaves an ambiguous single-dollar span literal', () => {
+    expect(buildBlocks('$x$')).toEqual([
+      {
+        type: 'paragraph',
+        runs: [{ text: '$x$', start: 0, annotatable: true, marks: {} }],
+      },
+    ]);
+  });
+
+  it('splits several inline TeX spans out of one text run', () => {
+    const paragraph = buildBlocks('a $b_i$ c $d_j$ e').find(
+      (block) => block.type === 'paragraph',
+    );
+
+    expect(paragraph).toMatchObject({
       runs: [
-        { text: 'The price is ' },
-        { text: '$5 and the cost is $', annotatable: true, math: false },
-        { text: '10.' },
+        { text: 'a ', annotatable: true },
+        { text: 'b_i', math: true, annotatable: false },
+        { text: ' c ', annotatable: true },
+        { text: 'd_j', math: true, annotatable: false },
+        { text: ' e', annotatable: true },
+      ],
+    });
+  });
+
+  it('promotes inline TeX inside bold text without losing the mark', () => {
+    const paragraph = buildBlocks('**Energy $E = mc^2$ here**').find(
+      (block) => block.type === 'paragraph',
+    );
+
+    expect(paragraph).toMatchObject({
+      runs: [
+        { text: 'Energy ', annotatable: true, marks: { bold: true } },
+        { text: 'E = mc^2', math: true, annotatable: false, marks: { bold: true } },
+        { text: ' here', annotatable: true, marks: { bold: true } },
       ],
     });
   });

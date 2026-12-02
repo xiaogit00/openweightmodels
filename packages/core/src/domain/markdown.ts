@@ -15,7 +15,7 @@ export type Run = {
   start: number;
   annotatable: boolean;
   marks: InlineMarks;
-  /** LaTeX source for a `$…$` or `$$…$$` run, rendered by the client. */
+  /** LaTeX source for a `$$…$$` run, or a `$…$` run that carries TeX syntax. */
   math?: boolean;
   /** A `$$…$$` run reads as display math even inside a paragraph. */
   mathDisplay?: boolean;
@@ -62,7 +62,13 @@ type BlockNode = Positioned & {
   data?: unknown;
 };
 
-const parser = unified().use(remarkParse).use(remarkGfm).use(remarkMath);
+// Single-dollar math is off on purpose: a currency `$` would otherwise pair
+// with the next price and swallow the prose (and any `**`/links) between them.
+// `plainTextRuns` opts `$…$` spans back into math when they carry TeX syntax.
+const parser = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkMath, { singleDollarTextMath: false });
 
 function parseTree(markdown: string) {
   return parser.parse(markdown) as unknown as { children: BlockNode[] };
@@ -100,6 +106,67 @@ function inlineCodeRun(node: InlineNode, content: string, marks: InlineMarks): R
   };
 }
 
+/** A `$…$` span must contain TeX punctuation to be math, not currency. */
+const TEX_SYNTAX = /[\\_^{}]/;
+
+/** A bare word inside `$…$` is prose, e.g. `$5 and the cost is $`. */
+const BARE_WORD = /^[A-Za-z]{2,}$/;
+
+/**
+ * `$…$` no longer reaches the parser as math, so look for candidates in the
+ * decoded text of a text node. Only spans with TeX syntax are promoted, and a
+ * span containing an ordinary word is prose even when it has an underscore
+ * (`$5 at my_site.com and $`). `$x$` stays literal because it is ambiguous.
+ */
+function looksLikeInlineMath(value: string): boolean {
+  if (!TEX_SYNTAX.test(value)) return false;
+  return !value.split(/\s+/).some((token) => BARE_WORD.test(token));
+}
+
+/**
+ * Split a text node into text and TeX runs. `start` is the node's offset in the
+ * raw markdown; only plain text nodes are split, so the offsets stay exact.
+ */
+function plainTextRuns(text: string, start: number, marks: InlineMarks): Run[] {
+  const runs: Run[] = [];
+  let cursor = 0;
+
+  for (const match of text.matchAll(/\$([^$\n]+)\$/g)) {
+    const inner = match[1];
+    const index = match.index ?? 0;
+    if (!looksLikeInlineMath(inner)) continue;
+    if (/^\s/.test(inner) || /\s$/.test(inner)) continue;
+    if (index > cursor) {
+      runs.push({
+        text: text.slice(cursor, index),
+        start: start + cursor,
+        annotatable: true,
+        marks,
+      });
+    }
+    runs.push({
+      text: inner,
+      // The delimiters are one code unit each, so the run starts after `$`.
+      start: start + index + 1,
+      annotatable: false,
+      marks,
+      math: true,
+    });
+    cursor = index + match[0].length;
+  }
+
+  if (cursor < text.length) {
+    runs.push({
+      text: text.slice(cursor),
+      start: start + cursor,
+      annotatable: true,
+      marks,
+    });
+  }
+
+  return runs;
+}
+
 function inlineRuns(
   nodes: InlineNode[] | undefined,
   content: string,
@@ -115,12 +182,13 @@ function inlineRuns(
         const value = node.value ?? '';
         if (start === null || end === null || !value) break;
         const raw = content.slice(start, end);
-        runs.push({
-          text: value,
-          start,
-          annotatable: raw === value,
-          marks,
-        });
+        // An escaped text node's decoded value is shorter than its source, so
+        // offsets into it would drift. Render it, but do not split math out.
+        if (raw !== value) {
+          runs.push({ text: value, start, annotatable: false, marks });
+          break;
+        }
+        runs.push(...plainTextRuns(value, start, marks));
         break;
       }
       case 'inlineCode': {
@@ -142,23 +210,14 @@ function inlineRuns(
         const end = endOf(node);
         if (start === null || !node.value) break;
         const raw = end === null ? '' : content.slice(start, end);
-        const display = raw.startsWith('$$');
-        // `$5 and the cost is $10` is a price range, not TeX. Display math is
-        // unambiguous; a single-dollar run padded with spaces and with no TeX
-        // syntax is prose. Keep it on screen exactly as the model wrote it.
-        const prose =
-          !display &&
-          /^\s|\s$/.test(node.value) &&
-          !/[\\_^{}]/.test(node.value);
+        // Single-dollar math is disabled, so only `$$…$$` reaches this branch.
         runs.push({
-          text: prose ? raw : node.value,
+          text: node.value,
           start,
-          annotatable: prose,
+          annotatable: false,
           marks,
-          math: !prose,
-          // remark-math parses a single-line `$$…$$` as inlineMath; the raw
-          // delimiters tell us the author meant display math.
-          mathDisplay: display,
+          math: true,
+          mathDisplay: raw.startsWith('$$'),
         });
         break;
       }
