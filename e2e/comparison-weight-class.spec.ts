@@ -31,12 +31,12 @@ for (const theme of THEMES) {
       // Llama 3.3 70B: Middle, 64 GB.
       const chips = page.locator('[data-weight-chip]');
       await expect(chips).toHaveCount(2);
-      const baseChip = chips.first();
-      await expect(baseChip).toBeVisible();
-      await expect(baseChip).toHaveAttribute('data-weight-class', 'middle');
-      await expect(baseChip).toContainText('Middle');
-      await expect(baseChip).toContainText('64 GB');
-      await expect(baseChip).toHaveAttribute(
+      const authorChip = chips.first();
+      await expect(authorChip).toBeVisible();
+      await expect(authorChip).toHaveAttribute('data-weight-class', 'middle');
+      await expect(authorChip).toContainText('Middle');
+      await expect(authorChip).toContainText('64 GB');
+      await expect(authorChip).toHaveAttribute(
         'title',
         'Middle weight · 64 GB to run at 4-bit',
       );
@@ -49,11 +49,12 @@ for (const theme of THEMES) {
       await expect(activeChip).toContainText(CLASS_LABEL[initialClass!]!);
 
       // Open the switcher and Add-a-model menu.
-      await page.locator('[data-model-picker]').click();
+      await page.locator('[data-model-picker][data-side="right"]').click();
       const menu = page.locator('[data-add-menu]');
       await expect(menu).toBeVisible();
 
-      // Every Responses row prints its class beside the name.
+      // Every Responses row prints its class beside the name, except the Model
+      // already on the other side, whose row offers the swap action instead.
       const responseRows = menu.locator('[data-model-tab]');
       await expect(responseRows.first()).toBeVisible();
       const responseLabels = await responseRows.evaluateAll((rows) =>
@@ -63,14 +64,20 @@ for (const theme of THEMES) {
             slug: row.getAttribute('data-model-tab') ?? '',
             cls: label?.getAttribute('data-weight-class') ?? '',
             text: label?.textContent?.trim() ?? '',
+            otherSide: (row.textContent ?? '').includes('· swap'),
           };
         }),
       );
       expect(responseLabels.length).toBeGreaterThan(0);
       for (const row of responseLabels) {
+        if (row.otherSide) {
+          expect(row.cls).toBe('');
+          continue;
+        }
         expect(row.cls).not.toBe('');
         expect(row.text).toBe(CLASS_LABEL[row.cls]);
       }
+      const classLabels = responseLabels.filter((row) => !row.otherSide);
 
       // Every Add-a-model row prints its class too, and a Frontier row never
       // shows a Run size.
@@ -102,7 +109,7 @@ for (const theme of THEMES) {
 
       // Switch to a generated Model in a different class; the chip follows it.
       const target =
-        responseLabels.find((row) => row.cls !== initialClass) ?? responseLabels[0]!;
+        classLabels.find((row) => row.cls !== initialClass) ?? classLabels[0]!;
       const targetRow = menu.locator(`[data-model-tab="${target.slug}"]`);
       const targetLabel = targetRow.locator('[data-weight-row-label]');
       const targetTitle = await targetLabel.getAttribute('title');
@@ -111,12 +118,12 @@ for (const theme of THEMES) {
       await expect(activeChip).toHaveAttribute('data-weight-class', target.cls);
       await expect(activeChip).toHaveAttribute('title', targetTitle!);
       await expect(activeChip).toContainText(target.text);
-      if (responseLabels.some((row) => row.cls !== initialClass)) {
+      if (classLabels.some((row) => row.cls !== initialClass)) {
         expect(target.cls).not.toBe(initialClass);
       }
 
       // Reopening the menu marks the switched Response as active.
-      await page.locator('[data-model-picker]').click();
+      await page.locator('[data-model-picker][data-side="right"]').click();
       await expect(menu).toBeVisible();
       await expect(
         menu.locator(`[data-model-tab="${target.slug}"]`),

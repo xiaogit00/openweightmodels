@@ -49,7 +49,12 @@ export type ComparisonPageData = {
   currentUserId: string | null;
   viewerSignedIn: boolean;
   viewerSuspended: boolean;
-  initialModel: string | null;
+  initialSides: {
+    left: string | null;
+    right: string | null;
+    /** The retired `?model` parameter, still read as the right side. */
+    legacy: string | null;
+  };
   initialAnnOn: boolean;
   handle: string | null;
 };

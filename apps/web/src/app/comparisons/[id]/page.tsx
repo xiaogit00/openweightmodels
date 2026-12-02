@@ -36,10 +36,12 @@ export default async function ComparisonPage({
     getModels(),
   ]);
 
-  const modelParam = Array.isArray(query.model) ? query.model[0] : query.model;
-  const annParam = Array.isArray(query.annotations)
-    ? query.annotations[0]
-    : query.annotations;
+  const firstParam = (value: string | string[] | undefined) =>
+    (Array.isArray(value) ? value[0] : value) ?? null;
+  const leftParam = firstParam(query.l);
+  const rightParam = firstParam(query.r);
+  const modelParam = firstParam(query.model);
+  const annParam = firstParam(query.annotations);
 
   return (
     <ComparisonView
@@ -76,7 +78,7 @@ export default async function ComparisonPage({
       currentUserId={user?.handle ? user.id : null}
       viewerSignedIn={user !== null}
       viewerSuspended={Boolean(user?.suspendedAt)}
-      initialModel={modelParam ?? null}
+      initialSides={{ left: leftParam, right: rightParam, legacy: modelParam }}
       initialAnnOn={annParam === '1' || annParam === 'true'}
       handle={user?.handle ?? null}
     />

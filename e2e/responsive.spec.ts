@@ -56,6 +56,21 @@ async function screens(page: Page) {
       assert: async () => {
         await expect(page.getByRole('button', { name: /Annotations/ })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Discussion' })).toBeVisible();
+        await expect(
+          page.locator('[data-model-picker][data-side="left"]'),
+        ).toBeVisible();
+        await expect(
+          page.locator('[data-model-picker][data-side="right"]'),
+        ).toBeVisible();
+        await expect(page.locator('[data-swap-sides]')).toBeVisible();
+        // Below 800px the headers stop sticking; the Turns stack instead.
+        const stickyPosition = await page
+          .locator('[data-model-picker][data-side="right"]')
+          .evaluate(
+            (button) =>
+              getComputedStyle(button.parentElement!.parentElement!).position,
+          );
+        expect(stickyPosition).toBe('static');
       },
     },
     {

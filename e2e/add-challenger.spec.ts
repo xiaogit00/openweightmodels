@@ -44,7 +44,7 @@ test('author adds a Model to a published Comparison', async ({ page, browser }) 
   await reader.goto(comparisonUrl);
   await expect(reader.getByRole('heading', { name: title })).toBeVisible();
   await expect(reader.locator('[data-add-button]')).toHaveCount(0);
-  await reader.locator('[data-model-picker]').click();
+  await reader.locator('[data-model-picker][data-side="right"]').click();
   await expect(reader.locator('[data-add-menu]')).toBeVisible();
   await expect(reader.locator('[data-model-tab="deepseek-v4-1-flash"]')).toHaveCount(0);
   await reader.keyboard.press('Escape');
@@ -68,6 +68,14 @@ test('author adds a Model to a published Comparison', async ({ page, browser }) 
   await deepseek.click();
   await expect(menu).toBeHidden();
 
+  // The added Model opens on the side whose menu was used, not always on the right.
+  await expect(
+    page.locator('[data-model-picker][data-side="right"]'),
+  ).toContainText('DeepSeek V4.1 Flash');
+  await expect(
+    page.locator('[data-model-picker][data-side="left"]'),
+  ).toContainText('Llama 3.3 70B');
+
   // The header chip follows the newly active generated Model: Light -> Heavy.
   const generatedChip = page.locator('[data-weight-chip]').nth(1);
   await expect(generatedChip).toHaveAttribute('data-weight-class', 'heavy');
@@ -75,14 +83,14 @@ test('author adds a Model to a published Comparison', async ({ page, browser }) 
   await expect(generatedChip).toContainText('208 GB');
 
   // The author sees the new response immediately; the reader only after it is done.
-  await page.locator('[data-model-picker]').click();
+  await page.locator('[data-model-picker][data-side="right"]').click();
   await expect(page.locator('[data-model-tab="deepseek-v4-1-flash"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect
     .poll(
       async () => {
         await reader.reload();
-        await reader.locator('[data-model-picker]').click();
+        await reader.locator('[data-model-picker][data-side="right"]').click();
         await reader.locator('[data-add-menu]').waitFor({ state: 'visible' });
         return reader.locator('[data-model-tab="deepseek-v4-1-flash"]').count();
       },

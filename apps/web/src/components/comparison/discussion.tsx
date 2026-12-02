@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { countLiveComments, editCommentInTree } from '@/lib/discussion';
 import { responseErrorMessage } from '@/lib/run-events';
 import { ActionsMenu, InlineEditor } from './content-actions';
+import { ProvenanceTagMark, type ProvenanceTag } from './provenance-tag';
 import { ErrorLine } from './turn-state';
 import type { ComparisonPageData, ComparisonResponseView } from './types';
 
@@ -28,6 +29,9 @@ type Props = {
   /** Every visible Model, one representative Response each. */
   visibleModels: ComparisonResponseView[];
   models: ComparisonPageData['models'];
+  /** The author-supplied Model's provenance tag, when there is one. */
+  authorModelSlug: string | null;
+  provenance: ProvenanceTag | null;
   currentUserId: string | null;
   canWrite: boolean;
   viewerSignedIn: boolean;
@@ -47,6 +51,8 @@ export function Discussion({
   initialComments,
   visibleModels,
   models,
+  authorModelSlug,
+  provenance,
   currentUserId,
   canWrite,
   viewerSignedIn,
@@ -275,7 +281,17 @@ export function Discussion({
           value={commentFilter}
           options={[
             { value: 'All', label: 'All' },
-            ...commentModels.map((model) => ({ value: model.slug, label: model.name })),
+            ...commentModels.map((model) => ({
+              value: model.slug,
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  {model.name}
+                  {authorModelSlug === model.slug && provenance && (
+                    <ProvenanceTagMark label={provenance} />
+                  )}
+                </span>
+              ),
+            })),
             { value: 'General', label: 'General' },
           ]}
           onChange={setCommentFilter}
@@ -311,6 +327,9 @@ export function Discussion({
                   )}
                 >
                   {option.name}
+                  {option.slug === authorModelSlug && provenance && (
+                    <ProvenanceTagMark label={provenance} className="ml-1.5" />
+                  )}
                 </button>
               );
             })}
