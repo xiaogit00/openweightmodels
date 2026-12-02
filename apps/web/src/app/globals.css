@@ -52,6 +52,20 @@
 
   --code-bg: #141715;
   --code-fg: #d4d6d4;
+  /* Syntax colours sit on --code-bg, which stays dark in both themes, so they
+     are defined once rather than per theme. Every value clears 4.5:1 on both
+     code backgrounds (#141715 and #091a23). */
+  --code-comment: #8b949e;
+  --code-keyword: #ff7b72;
+  --code-string: #a5d6ff;
+  --code-number: #79c0ff;
+  --code-title: #d2a8ff;
+  --code-builtin: #ffa657;
+  --code-tag: #7ee787;
+  --code-attr: #ffa657;
+  --code-meta: #ffa657;
+  --code-addition: #aff5b4;
+  --code-deletion: #ffdcd7;
   --on-accent: #0a0c0b;
 
   /* Geometry is per-theme on purpose: sharp dark, softer light. ADR 0011. */
@@ -680,6 +694,91 @@
     font: 400 12px/1.65 var(--font-mono);
     white-space: pre;
     overflow-x: auto;
+  }
+
+  /*
+   * highlight.js token classes, coloured for the dark code surface. Text in a
+   * token inherits the token colour, so Annotation spans nested inside a token
+   * keep the same syntax colour.
+   */
+  .code-block .hljs-comment,
+  .code-block .hljs-quote {
+    color: var(--code-comment);
+  }
+
+  .code-block .hljs-keyword,
+  .code-block .hljs-selector-tag,
+  .code-block .hljs-literal,
+  .code-block .hljs-template-tag,
+  .code-block .hljs-doctag {
+    color: var(--code-keyword);
+  }
+
+  .code-block .hljs-string,
+  .code-block .hljs-regexp,
+  .code-block .hljs-char.escape {
+    color: var(--code-string);
+  }
+
+  .code-block .hljs-number,
+  .code-block .hljs-symbol,
+  .code-block .hljs-bullet,
+  .code-block .hljs-variable.constant_ {
+    color: var(--code-number);
+  }
+
+  .code-block .hljs-title,
+  .code-block .hljs-section,
+  .code-block .hljs-selector-id,
+  .code-block .hljs-selector-class,
+  .code-block .hljs-selector-pseudo {
+    color: var(--code-title);
+  }
+
+  .code-block .hljs-built_in,
+  .code-block .hljs-type,
+  .code-block .hljs-class,
+  .code-block .hljs-title.class_ {
+    color: var(--code-builtin);
+  }
+
+  .code-block .hljs-tag,
+  .code-block .hljs-name {
+    color: var(--code-tag);
+  }
+
+  .code-block .hljs-attr,
+  .code-block .hljs-attribute,
+  .code-block .hljs-property,
+  .code-block .hljs-variable,
+  .code-block .hljs-template-variable,
+  .code-block .hljs-selector-attr {
+    color: var(--code-attr);
+  }
+
+  .code-block .hljs-meta,
+  .code-block .hljs-meta-keyword {
+    color: var(--code-meta);
+  }
+
+  .code-block .hljs-addition {
+    color: var(--code-addition);
+  }
+
+  .code-block .hljs-deletion {
+    color: var(--code-deletion);
+  }
+
+  .code-block .hljs-emphasis {
+    font-style: italic;
+  }
+
+  .code-block .hljs-strong {
+    font-weight: 600;
+  }
+
+  .code-block .hljs-link {
+    text-decoration: underline;
   }
 
   /*

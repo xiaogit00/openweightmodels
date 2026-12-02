@@ -496,13 +496,13 @@ export function ComparisonView(props: ComparisonPageData) {
         setSelection(null);
         return;
       }
-      const anchor = browserSelection.anchorNode;
-      const focus = browserSelection.focusNode;
-      if (!anchor || anchor !== focus || anchor.nodeType !== Node.TEXT_NODE) {
-        setSelection(null);
-        return;
-      }
-      const element = (anchor.parentElement?.closest('[data-run]') as HTMLElement | null) ?? null;
+      const range = browserSelection.getRangeAt(0);
+      const container = range.commonAncestorContainer;
+      const element = (
+        container.nodeType === Node.ELEMENT_NODE
+          ? (container as Element)
+          : container.parentElement
+      )?.closest('[data-run]') as HTMLElement | null;
       if (!element || element.getAttribute('data-annotatable') !== '1') {
         setSelection(null);
         return;
@@ -510,10 +510,20 @@ export function ComparisonView(props: ComparisonPageData) {
       const responseId = element.getAttribute('data-response');
       const runStart = Number(element.getAttribute('data-start'));
       if (!responseId || !Number.isFinite(runStart)) return;
-      const start = Math.min(browserSelection.anchorOffset, browserSelection.focusOffset);
-      const end = Math.max(browserSelection.anchorOffset, browserSelection.focusOffset);
-      const startOffset = runStart + start;
-      const endOffset = runStart + end;
+
+      // Syntax highlighting splits a run into many text nodes. Measure the
+      // selection from the start of the whole run so the saved offsets still
+      // describe the original Response text.
+      const offsetWithin = (node: Node, offset: number) => {
+        const inner = document.createRange();
+        inner.selectNodeContents(element);
+        inner.setEnd(node, offset);
+        return inner.toString().length;
+      };
+      const from = offsetWithin(range.startContainer, range.startOffset);
+      const to = offsetWithin(range.endContainer, range.endOffset);
+      const startOffset = runStart + Math.min(from, to);
+      const endOffset = runStart + Math.max(from, to);
       const quote = browserSelection.toString();
       if (!quote.trim()) return;
 
