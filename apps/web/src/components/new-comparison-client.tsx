@@ -1265,6 +1265,17 @@ export function NewComparisonClient({
               </>
             ) : (
               <>
+                <p className="m-0 text-[13px] font-normal leading-[1.6] text-neutral-400 [text-wrap:pretty]">
+                  <span className='text-accent'>What is this:</span> This allows you to upload entire conversations as MD files, so
+                  that it can be replayed on another model. Note: because your
+                  own responses were dependent on your model&apos;s response,
+                  this means that you&apos;ll effectively be &lsquo;talking
+                  over&rsquo; the new models&apos; responses and shaping the
+                  conversation according to your own session. It&apos;s not the
+                  most accurate way to compare models but it&apos;s a rough tool
+                  to quickly see how multi-turn conversations compare between
+                  models.
+                </p>
                 {!loaded ? (
                   <>
                     <button
@@ -1293,11 +1304,7 @@ export function NewComparisonClient({
                         <span className="text-accent-300">browse</span>
                       </span>
                       <span className="max-w-[420px] text-[13px] font-normal leading-[1.55] text-neutral-400">
-                        AI Exporter, front-matter{' '}
-                        <code className="font-mono text-[12px] text-neutral-200">
-                          prompt:
-                        </code>{' '}
-                        and plain markdown are read automatically
+                        See below how to get the .md file:
                       </span>
                     </button>
                     <HowToGetThisFile />
