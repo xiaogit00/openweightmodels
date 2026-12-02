@@ -86,8 +86,10 @@ async function screens(page: Page) {
       name: 'New Comparison',
       path: '/new',
       assert: async () => {
-        await expect(page.getByRole('button', { name: /Drop a \.md file/ })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Schedule comparison' })).toBeVisible();
+        await expect(
+          page.getByPlaceholder('Write the prompt every model will answer…'),
+        ).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Run comparison' })).toBeVisible();
         // Exercise the new picker controls at this width: the class tab bar,
         // a selected card and the pinned Selected strip.
         await page.getByRole('tab', { name: /Light/ }).click();

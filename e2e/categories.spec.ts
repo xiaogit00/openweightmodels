@@ -100,7 +100,7 @@ test('an Author creates and reuses a community Category, then filters the Board 
   const chip = page.locator(`[data-category-chip="${slug}"]`);
   await expect(chip).toContainText(name);
   await expect(chip).toContainText('New');
-  await expect(page.getByText('2 selected')).toBeVisible();
+  await expect(page.getByText(/2 of 4 selected/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Run on 2 models' }).click();
   await expect(page).toHaveURL(/\/comparisons\/[^/]+\/job$/, { timeout: 30_000 });

@@ -29,7 +29,7 @@ test('author adds a Model to a published Comparison', async ({ page, browser }) 
   await page.getByPlaceholder("What's being compared?").fill(title);
   await page.getByRole('button', { name: /Qwen3\.8 27B/ }).click();
   await page.getByRole('button', { name: 'Coding', exact: true }).click();
-  await page.getByRole('button', { name: 'Schedule comparison' }).click();
+  await page.getByRole('button', { name: 'Run on 2 models' }).click();
 
   await expect(page).toHaveURL(/\/comparisons\/[^/]+\/job$/, { timeout: 30_000 });
   const comparisonUrl = page.url().replace(/\/job$/, '');
