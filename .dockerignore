@@ -23,5 +23,7 @@ infra/.cdk.staging
 .env.local
 .env.*.local
 
-# Not needed at runtime.
-design_handoff_openweightmodels
+# Not needed at runtime or in the build context.
+design_handoff_*
+.scratch
+e2e

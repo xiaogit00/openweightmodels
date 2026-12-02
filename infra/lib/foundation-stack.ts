@@ -367,6 +367,9 @@ export class FoundationStack extends Stack {
         WRITE_RATE_LIMIT_PER_IP: '120',
         RUN_RATE_LIMIT_PER_USER: '6',
         RUN_RATE_LIMIT_PER_IP: '12',
+        // The New comparison form and the add-model rule read this cap too;
+        // the worker carries the same value for its own checks.
+        MAX_MODELS: '4',
         // The API must refuse before queueing; the worker checks again before
         // every provider call.
         MONTHLY_SPEND_CAP_USD: String(config.monthlySpendCapUsd),

@@ -119,10 +119,10 @@ Model without a manual reseed; retired entries are disabled, not deleted.
 
 The pickers browse by **Weight class**: an **All sizes** tab, one tab per
 populated class, and a Frontier tab. Each card shows a Memory bar on one global
-log scale with its Run size in GB. The Base picker groups its menu by class,
-then Frontier, and no option carries a release marker. Searching matches a
-Model's name, publisher, family, slug and class label, and applies within the
-active tab.
+log scale with its Run size in GB. The author-supplied Model listbox groups its
+menu by class, then Frontier, and no option carries a release marker. Searching
+matches a Model's name, publisher, family, slug and class label, and applies
+within the active tab.
 
 ### 2.5 Real generations locally
 
