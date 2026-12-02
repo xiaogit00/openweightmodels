@@ -1,5 +1,32 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { annotatedComparison, createComparison, signInAs } from './support';
+
+/** The shared focus ring: 2px accent with a 2px offset. */
+async function focusRing(locator: Locator) {
+  return locator.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const probe = document.createElement('span');
+    probe.style.outline = '2px solid var(--color-accent)';
+    document.body.append(probe);
+    const accent = getComputedStyle(probe).outlineColor;
+    probe.remove();
+    return {
+      width: style.outlineWidth,
+      offset: style.outlineOffset,
+      accent: style.outlineColor === accent,
+    };
+  });
+}
+
+/** The ring settles after `transition-colors`, so poll before asserting. */
+async function expectFocusRing(locator: Locator) {
+  await expect.poll(async () => (await focusRing(locator)).accent).toBe(true);
+  expect(await focusRing(locator)).toEqual({
+    width: '2px',
+    offset: '2px',
+    accent: true,
+  });
+}
 
 /** Ticket 17: the authoring, discussion and admin flows work keyboard-only. */
 
@@ -203,16 +230,12 @@ test.describe('keyboard operation', () => {
     await expect(left).toHaveAccessibleName(/Change the left model, showing/);
     await expect(right).toHaveAccessibleName(/Change the right model, showing/);
 
-    // Enter opens the left picker. ArrowDown leaves the search field for the
-    // first response row; ArrowUp/Down move between rows and Escape returns
-    // focus to the button that opened it.
+    // Enter opens the left picker. At the four-Model cap there is no search
+    // field, so the current side's row takes focus; arrows move between rows
+    // and Escape returns focus to the button that opened it.
     const menu = page.locator('[data-add-menu][data-side="left"]');
     await left.focus();
-    const pickerRing = await left.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return { width: style.outlineWidth, offset: style.outlineOffset };
-    });
-    expect(pickerRing).toEqual({ width: '2px', offset: '2px' });
+    await expectFocusRing(left);
     await page.keyboard.press('Enter');
     await expect(menu).toBeVisible();
     const rows = menu.locator('[data-model-tab]');
@@ -232,6 +255,13 @@ test.describe('keyboard operation', () => {
     const rightMenu = page.locator('[data-add-menu][data-side="right"]');
     await expect(rightMenu).toBeVisible();
     await expect(rightMenu.getByText('SHOW ON RIGHT · 4 RESPONSES')).toBeVisible();
+    const rightRows = rightMenu.locator('[data-model-tab]');
+    // The right side shows the second Model, so that row takes focus.
+    await expect(rightRows.nth(1)).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(rightRows.nth(2)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(rightRows.nth(1)).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(rightMenu).toBeHidden();
     await expect(right).toBeFocused();
@@ -242,11 +272,7 @@ test.describe('keyboard operation', () => {
     await expect(swap).toHaveAccessibleName('Swap sides');
     await swap.focus();
     await expect(swap).toBeFocused();
-    const ring = await swap.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return { width: style.outlineWidth, offset: style.outlineOffset };
-    });
-    expect(ring).toEqual({ width: '2px', offset: '2px' });
+    await expectFocusRing(swap);
     await page.keyboard.press('Enter');
     await expect(left).toContainText('Qwen3.8 27B');
     await expect(right).toContainText('Llama 3.3 70B');
@@ -341,11 +367,7 @@ test.describe('keyboard operation', () => {
       name: /Bring your own response/,
     });
     await bringYourOwn.focus();
-    const switchRing = await bringYourOwn.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return { width: style.outlineWidth, offset: style.outlineOffset };
-    });
-    expect(switchRing).toEqual({ width: '2px', offset: '2px' });
+    await expectFocusRing(bringYourOwn);
     await page.keyboard.press('Enter');
     await expect(bringYourOwn).toHaveAttribute('aria-checked', 'true');
 

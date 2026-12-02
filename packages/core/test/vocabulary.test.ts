@@ -30,8 +30,15 @@ const FORBIDDEN: Array<{ label: string; pattern: RegExp }> = [
   { label: 'addModelToComparison', pattern: /\baddModelToComparison\b/ },
 ];
 
-/** The only allowed mention: the suppression alias under Author-supplied response. */
-const ALLOWED_GLOSSARY_LINE = /^_Avoid_: base output, base response/;
+/**
+ * The only allowed mentions: the two suppression aliases in GLOSSARY.md. They
+ * exist to stop writers reaching for the retired words, so the guard must not
+ * count them as the words coming back.
+ */
+const ALLOWED_GLOSSARY_LINES = [
+  /^_Avoid_: base output, base response/,
+  /^_Avoid_: base model, source model/,
+];
 
 type FileHit = { file: string; line: number; label: string; text: string };
 
@@ -63,7 +70,12 @@ function hits(file: string): FileHit[] {
   const text = readFileSync(full, 'utf8');
   const found: FileHit[] = [];
   text.split('\n').forEach((line, index) => {
-    if (file === 'GLOSSARY.md' && ALLOWED_GLOSSARY_LINE.test(line)) return;
+    if (
+      file === 'GLOSSARY.md' &&
+      ALLOWED_GLOSSARY_LINES.some((pattern) => pattern.test(line))
+    ) {
+      return;
+    }
     for (const { label, pattern } of FORBIDDEN) {
       if (pattern.test(line)) {
         found.push({ file, line: index + 1, label, text: line.trim() });
@@ -85,6 +97,21 @@ describe('retired Base/Challenger vocabulary', () => {
         .map((hit) => `${hit.file}:${hit.line} [${hit.label}] ${hit.text}`)
         .join('\n'),
     ).toEqual([]);
+  });
+
+  it('configures the Model cap as MAX_MODELS everywhere', () => {
+    for (const file of [
+      '.env.example',
+      'docker-compose.yml',
+      'infra/lib/foundation-stack.ts',
+      'e2e/config.ts',
+    ]) {
+      const text = readFileSync(path.join(root, file), 'utf8');
+      expect(text, `${file} should set MAX_MODELS`).toMatch(/MAX_MODELS/);
+      expect(text, `${file} should not set MAX_CHALLENGERS`).not.toMatch(
+        /MAX_CHALLENGERS/,
+      );
+    }
   });
 
   it('does not name a file or snapshot after Challenger', () => {

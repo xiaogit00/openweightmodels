@@ -13,7 +13,7 @@ returned.
 | Gate | Result |
 |---|---|
 | `pnpm typecheck` | Pass |
-| `pnpm --filter @owm/core test` | Pass (345 passed, 1 skipped) |
+| `pnpm --filter @owm/core test` | Pass (346 passed, 1 skipped) |
 | `pnpm --filter @owm/web test` | Pass (202 passed) |
 | `pnpm test:e2e` | Pass (97 passed, 1 skipped) |
 
@@ -31,10 +31,10 @@ has ample headroom (the slowest multi-Turn fixture settles in well under 30s).
 and fails on `Challenger`, `Base model`, `Base output`, `Base response`,
 `isBase`, `baseModelId`, `baseSnippet`, `challengerSnippet`,
 `MAX_CHALLENGERS`, `addModelToComparison`, or a file named after Challenger.
-The only permitted mention is the suppression alias under **Author-supplied
-response** in `GLOSSARY.md` (`_Avoid_: base output, base response…`). The
-`base model` alias under **Author-supplied Model** was removed so the guard has
-no second exception.
+The only permitted mentions are the two suppression aliases in `GLOSSARY.md`:
+`_Avoid_: base output, base response…` under **Author-supplied response** and
+`_Avoid_: base model, …` under **Author-supplied Model**. They exist to stop
+writers reaching for the retired words; the guard skips only those two lines.
 
 Allowed exceptions, deliberately outside the scanned roots:
 
@@ -48,8 +48,9 @@ Allowed exceptions, deliberately outside the scanned roots:
   use the old terms as history, not as current vocabulary.
 
 `MAX_MODELS` is the only cap variable in `.env.example`, `docker-compose.yml`,
-`infra/lib/foundation-stack.ts` and `e2e/config.ts`; `packages/core` reads it in
-`comparisons.ts`, the New Comparison page and the Comparison page.
+`infra/lib/foundation-stack.ts` and `e2e/config.ts`, and the vocabulary guard
+asserts that; `packages/core` reads it in `comparisons.ts`, the New Comparison
+page and the Comparison page.
 
 The old `tone="base"` visual variant (the accent tile for an author-supplied
 Model) is now `tone="accent"`, and the CSS classes are `.chip-accent` /

@@ -1,9 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
   annotatedComparison,
   createComparison,
   createGeneratedComparison,
   publishConversation,
+  registryModels,
   signInAs,
 } from './support';
 
@@ -13,19 +14,6 @@ import {
  * Model added from either menu opens on that side while the Author watches it
  * stream.
  */
-
-type Model = { id: string; slug: string; displayName: string };
-
-async function registry(page: Page, slugs: string[]): Promise<Model[]> {
-  const response = await page.request.get('/api/models');
-  expect(response.ok()).toBeTruthy();
-  const { models } = (await response.json()) as { models: Model[] };
-  return slugs.map((slug) => {
-    const model = models.find((entry) => entry.slug === slug);
-    expect(model, `expected registry Model ${slug}`).toBeTruthy();
-    return model!;
-  });
-}
 
 test('four selected Models are all called and reported', async ({ page }) => {
   const title = `E2E four peers ${Date.now()}`;
@@ -55,7 +43,7 @@ test('four selected Models are all called and reported', async ({ page }) => {
 test('an author-supplied Model is not called; the other three are', async ({ page }) => {
   const title = `E2E one author three peers ${Date.now()}`;
   await signInAs(page, 'ana');
-  const [author, ...generated] = await registry(page, [
+  const [author, ...generated] = await registryModels(page, [
     'llama-3-3-70b',
     'qwen-3-8-27b',
     'deepseek-v4-1-flash',

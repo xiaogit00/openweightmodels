@@ -112,6 +112,8 @@ async function capture(
     await page.setViewportSize(viewport);
     await screenshot(page, `${baseName}-${label}${suffix}.png`, maskColor, fullPage);
   }
+  // Leave the page at desktop width for the next state change.
+  await page.setViewportSize(DESKTOP);
 }
 
 for (const theme of THEMES) {
@@ -162,6 +164,38 @@ for (const theme of THEMES) {
       await expect(page.getByRole('heading', { name: 'Models to compare' })).toBeVisible();
       await expect(page.getByText('0 of 4 selected', { exact: true })).toBeVisible();
 
+      // Redesign geometry: a 1200px shell with the form and the 360px live
+      // preview side by side in a wrapping flex row with a 48px column gap.
+      const metrics = await page.evaluate(() => {
+        const form = document.querySelector('form')!;
+        const main = form.parentElement!;
+        const aside = main.querySelector('aside')!;
+        const styles = getComputedStyle(main);
+        const formBox = form.getBoundingClientRect();
+        const asideBox = aside.getBoundingClientRect();
+        return {
+          maxWidth: styles.maxWidth,
+          display: styles.display,
+          flexWrap: styles.flexWrap,
+          columnGap: styles.columnGap,
+          padding: styles.padding,
+          formWidth: formBox.width,
+          asideWidth: asideBox.width,
+          // Two columns: the aside starts to the right of the form. Its sticky
+          // top offset makes a top-edge comparison unreliable.
+          sideBySide: asideBox.left >= formBox.right,
+        };
+      });
+      expect(metrics.maxWidth).toBe('1200px');
+      expect(metrics.display).toBe('flex');
+      expect(metrics.flexWrap).toBe('wrap');
+      expect(metrics.columnGap).toBe('48px');
+      expect(metrics.padding).toBe('28px 32px 80px');
+      expect(metrics.sideBySide).toBe(true);
+      expect(metrics.asideWidth).toBeLessThanOrEqual(360);
+      expect(metrics.formWidth).toBeGreaterThan(metrics.asideWidth);
+      await expect(page.locator('body')).not.toContainText(RETIRED_COPY);
+
       await capture(page, 'new-comparison-write-empty', theme, true);
     });
 
@@ -196,6 +230,7 @@ for (const theme of THEMES) {
         page.locator('[data-selected-models]').getByText('PASTED', { exact: true }),
       ).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Models to compare' })).toBeVisible();
+      await expect(page.locator('body')).not.toContainText(RETIRED_COPY);
 
       await capture(page, 'new-comparison-write-pasted', theme, true);
     });
@@ -239,6 +274,7 @@ for (const theme of THEMES) {
       await expect(
         page.locator('[data-selected-models]').getByText('IMPORTED', { exact: true }),
       ).toBeVisible();
+      await expect(page.locator('body')).not.toContainText(RETIRED_COPY);
 
       await capture(page, 'new-comparison-upload-file', theme, true);
     });
@@ -308,7 +344,6 @@ for (const theme of THEMES) {
       await capture(page, 'comparison-default', theme, false);
 
       // Swapping exchanges the pair and keeps both columns symmetric.
-      await page.setViewportSize(DESKTOP);
       await page.locator('[data-swap-sides]').click();
       await expect(page).toHaveURL(/[?&]l=qwen-3-8-27b/);
       await expect(page).toHaveURL(/[?&]r=llama-3-3-70b/);
@@ -365,12 +400,20 @@ for (const theme of THEMES) {
       await expect(page.locator('[role="progressbar"]').first()).toBeVisible();
       await expect(page.getByText('Calling hosted APIs', { exact: true }).first()).toBeVisible();
       await expect(page.getByText('Your comparison is ready')).toHaveCount(0);
+      const metrics = await page.evaluate(() => {
+        const main = document.querySelector('main')!;
+        const styles = getComputedStyle(main);
+        return { maxWidth: styles.maxWidth, paddingLeft: styles.paddingLeft };
+      });
+      expect(metrics.maxWidth).toBe('1200px');
+      expect(metrics.paddingLeft).toBe('32px');
       await capture(page, 'job-generating', theme, true);
 
       await expect(page.getByText('Your comparison is ready')).toBeVisible({
         timeout: 90_000,
       });
       await expect(page.getByText('4 responses generated.')).toBeVisible();
+      await expect(page.locator('body')).not.toContainText(RETIRED_COPY);
       await capture(page, 'job-ready-generated', theme, true);
 
       const authorId = await createComparison(page, 'Visual fidelity job');
@@ -378,8 +421,9 @@ for (const theme of THEMES) {
       await expect(page.getByText('Your comparison is ready')).toBeVisible({
         timeout: 90_000,
       });
-      await expect(page.getByText('Supplied')).toBeVisible();
+      await expect(page.getByText('Supplied', { exact: true })).toBeVisible();
       await expect(page.getByText('1 response generated.')).toBeVisible();
+      await expect(page.locator('body')).not.toContainText(RETIRED_COPY);
       await capture(page, 'job-ready-author', theme, true);
     });
   });

@@ -118,11 +118,12 @@ export function ModelPicker({
   const otherLabel = side === 'left' ? 'On right · swap' : 'On left · swap';
   const authorTag =
     active && active.model.slug === authorModelSlug ? provenance : null;
-  // The visible tag sits before the name, so the accessible name repeats that
-  // order; axe's label-in-name rule requires the visible text verbatim.
+  // The tooltip and the hidden name prefix describe the same action; the
+  // visible tag sits before the name, so the prefix ends with a space.
   const shownName = [authorTag, active?.model.name].filter(Boolean).join(' ');
+  const labelPrefix = `Change the ${side} model, showing`;
   const title = active
-    ? `Change the ${side} model, showing ${shownName}`
+    ? `${labelPrefix} ${shownName}`
     : `Change the ${side} model`;
 
   useEffect(() => {
@@ -215,7 +216,7 @@ export function ModelPicker({
           >
             {/* The native name is the visible tag and Model plus this prefix,
                 so the label-in-name check holds however they concatenate. */}
-            <span className="sr-only">Change the {side} model, showing </span>
+            {active && <span className="sr-only">{labelPrefix} </span>}
             {authorTag && <ProvenanceTagMark label={authorTag} />}
             <span className="min-w-0 truncate">
               {active?.model.name ?? (side === 'left' ? 'Model' : 'Add model')}
@@ -317,8 +318,9 @@ export function ModelPicker({
                     const inProgress = replayInProgress.has(response.model.slug);
                     const rowTag =
                       response.model.slug === authorModelSlug ? provenance : null;
-                    // The row's native name already carries the Model, tag and
-                    // class; only the icon-only states need hidden text.
+                    // The row's native name already carries the Model, tag,
+                    // class and the other-side swap label; only icon-only
+                    // states need hidden text.
                     const rowState =
                       response.status === 'failed'
                         ? `failed: ${response.error ?? 'API timeout'}`
@@ -326,9 +328,7 @@ export function ModelPicker({
                           ? 'generating replies'
                           : response.status === 'skipped'
                             ? 'stopped'
-                            : isOther
-                              ? otherLabel
-                              : null;
+                            : null;
                     return (
                       <button
                         key={response.model.slug}

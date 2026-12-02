@@ -84,26 +84,37 @@ export async function createConversation(
   return postComparison(page, form);
 }
 
+type FixtureModel = { id: string; slug: string };
+
+/** Resolve registry slugs to Models, failing with the missing slug. */
+export async function registryModels(
+  page: Page,
+  slugs: string[],
+): Promise<FixtureModel[]> {
+  const response = await page.request.get('/api/models');
+  expect(response.ok()).toBeTruthy();
+  const { models } = (await response.json()) as { models: FixtureModel[] };
+  return slugs.map((slug) => {
+    const model = models.find((entry) => entry.slug === slug);
+    expect(model, `expected registry Model ${slug}`).toBeTruthy();
+    return model!;
+  });
+}
+
 /** A Comparison with no author-supplied reply: every Model is generated. */
 export async function createGeneratedComparison(
   page: Page,
   title = `Generated fixture ${Date.now()}`,
   slugs: string[] = ['llama-3-3-70b', 'qwen-3-8-27b'],
 ): Promise<string> {
-  const response = await page.request.get('/api/models');
-  expect(response.ok()).toBeTruthy();
-  const { models } = (await response.json()) as { models: FixtureModel[] };
+  const models = await registryModels(page, slugs);
 
   const form = new FormData();
   form.set('prompt', 'Write a thread-safe sliding-window rate limiter in Go.');
   form.set('title', title);
   form.set('effort', '2');
   form.append('categories', 'Coding');
-  for (const slug of slugs) {
-    const model = models.find((entry) => entry.slug === slug);
-    expect(model, `expected registry Model ${slug}`).toBeTruthy();
-    form.append('model_ids', model!.id);
-  }
+  for (const model of models) form.append('model_ids', model.id);
   return postComparison(page, form);
 }
 
@@ -134,18 +145,13 @@ export async function annotateFirstResponse(
   expect(created.ok()).toBeTruthy();
 }
 
-type FixtureModel = { id: string; slug: string };
-
 async function fixtureModels(
   page: Page,
 ): Promise<{ author: FixtureModel; generated: FixtureModel }> {
-  const response = await page.request.get('/api/models');
-  expect(response.ok()).toBeTruthy();
-  const { models } = (await response.json()) as { models: FixtureModel[] };
-  const author = models.find((model) => model.slug === 'llama-3-3-70b');
-  const generated = models.find((model) => model.slug === 'qwen-3-8-27b');
-  expect(author).toBeTruthy();
-  expect(generated).toBeTruthy();
+  const [author, generated] = await registryModels(page, [
+    'llama-3-3-70b',
+    'qwen-3-8-27b',
+  ]);
   return { author: author!, generated: generated! };
 }
 
