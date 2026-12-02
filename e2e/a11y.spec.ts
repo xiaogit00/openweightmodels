@@ -61,6 +61,16 @@ for (const colorScheme of ['dark', 'light'] as const) {
         page,
         `Comparison annotation thread (${colorScheme})`,
       );
+
+      // So is an open Model picker, including its swap and add controls.
+      await page.getByRole('button', { name: 'Close annotation' }).click();
+      await expect(page.locator('[data-swap-sides]')).toBeVisible();
+      await page.locator('[data-model-picker][data-side="right"]').click();
+      await expect(page.locator('[data-add-menu]')).toBeVisible();
+      await expectNoSeriousViolations(
+        page,
+        `Comparison model picker (${colorScheme})`,
+      );
     });
 
     test('Multi-turn Comparison', async ({ page }) => {

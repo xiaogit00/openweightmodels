@@ -3,6 +3,7 @@
 import * as Popover from '@radix-ui/react-popover';
 import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowsLeftRight,
   CaretDown,
   Check,
   CircleNotch,
@@ -19,19 +20,29 @@ import {
   weightClassLabel,
 } from '@owm/core/client';
 import { cn } from '@/lib/utils';
+import type { ComparisonSide } from '@/lib/comparison-sides';
 import { MicroLabel } from '../ui/micro-label';
 import { ModelIcon } from '../ui/model-icon';
 import { POPOVER_SURFACE } from '../ui/popover-surface';
 import type { AddableModel, ComparisonResponseView } from './types';
+import { ProvenanceTagMark, type ProvenanceTag } from './provenance-tag';
 import {
   ComparisonWeightClassChip,
   WeightClassRowLabel,
 } from './weight-class-chip';
 
 export type ModelPickerProps = {
+  side: ComparisonSide;
+  /** The Model shown on this side, one representative Response per Model. */
   active: ComparisonResponseView | null;
+  /** The Model on the other side, listed with its swap affordance. */
+  other: ComparisonResponseView | null;
+  /** Every visible Model, ordered by `model_position`. */
   responses: ComparisonResponseView[];
   replayInProgress: ReadonlySet<string>;
+  /** The author-supplied Model's slug and its PASTED/IMPORTED label. */
+  authorModelSlug: string | null;
+  provenance: ProvenanceTag | null;
   canAdd: boolean;
   atCap: boolean;
   models: AddableModel[];
@@ -40,8 +51,9 @@ export type ModelPickerProps = {
   turnCount: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSwitch: (slug: string) => void;
+  onAssign: (slug: string) => void;
   onAdd: (model: AddableModel) => void;
+  onSwap: () => void;
 };
 
 function activeMeta(active: ComparisonResponseView | null): string {
@@ -58,14 +70,19 @@ function activeMeta(active: ComparisonResponseView | null): string {
 }
 
 /**
- * The right card header: the active Model, a picker menu listing every
- * Response, and the models that can still be added. The menu is a Radix portal
- * so a sticky header never clips it.
+ * One Comparison column header and its Model picker. The same component is
+ * rendered on both sides, keyed by `side`; each menu lists every visible Model,
+ * swaps when the other side's Model is chosen, and can add a Model that opens
+ * on the side whose menu was used.
  */
 export function ModelPicker({
+  side,
   active,
+  other,
   responses,
   replayInProgress,
+  authorModelSlug,
+  provenance,
   canAdd,
   atCap,
   models,
@@ -74,8 +91,9 @@ export function ModelPicker({
   turnCount,
   open,
   onOpenChange,
-  onSwitch,
+  onAssign,
   onAdd,
+  onSwap,
 }: ModelPickerProps) {
   const [confirming, setConfirming] = useState<AddableModel | null>(null);
   const [query, setQuery] = useState('');
@@ -87,12 +105,22 @@ export function ModelPicker({
   const matching = models
     .filter((model) => modelMatchesQuery(model, query))
     .sort((left, right) => left.displayName.localeCompare(right.displayName));
-  // Step 2 and the Add model menu agree on the browsing axis: Weight class,
+  // Step 2 and the Add a model menu agree on the browsing axis: Weight class,
   // then Frontier. There is no release grouping.
   const groups = groupModelsByClass(matching);
   const pending = active ? isPendingResponse(active.status) : false;
+  const generating = Boolean(
+    active && (pending || replayInProgress.has(active.model.slug)),
+  );
   const showsAdd = canAdd && !atCap && models.length > 0;
   const meta = activeMeta(active);
+  const sideLabel = side === 'left' ? 'left' : 'right';
+  const otherLabel = side === 'left' ? 'On right · swap' : 'On left · swap';
+  const title = active
+    ? `Change the ${sideLabel} model, showing ${active.model.name}`
+    : `Change the ${sideLabel} model`;
+  const authorTag =
+    active && active.model.slug === authorModelSlug ? provenance : null;
 
   useEffect(() => {
     if (!open) {
@@ -107,7 +135,26 @@ export function ModelPicker({
   };
 
   return (
-    <div className="relative z-[15] flex h-12 min-w-0 items-center gap-2.5 rounded-t-lg border border-neutral-700 bg-surface pl-2 pr-3.5">
+    <div
+      data-side={side}
+      className={cn(
+        'relative z-[15] flex h-[46px] min-w-0 items-center gap-2.5 rounded-t-lg border border-neutral-700 bg-surface pr-3.5',
+        side === 'right' ? 'pl-[18px]' : 'pl-2',
+      )}
+    >
+      {side === 'right' && (
+        <button
+          type="button"
+          data-swap-sides
+          aria-label="Swap sides"
+          title="Swap sides"
+          onClick={onSwap}
+          className="absolute left-[-25px] top-2 z-[3] flex h-[30px] w-8 items-center justify-center rounded-[var(--r)] border border-neutral-700 bg-bg text-neutral-300 shadow-[0_0_0_4px_var(--color-bg)] transition-colors hover:border-neutral-500 hover:text-text max-[800px]:left-auto max-[800px]:right-2"
+        >
+          <ArrowsLeftRight size={14} aria-hidden />
+        </button>
+      )}
+
       <Popover.Root
         open={open}
         onOpenChange={(value) => {
@@ -122,21 +169,22 @@ export function ModelPicker({
           <button
             type="button"
             data-model-picker
-            data-add-button={canAdd ? '' : undefined}
-            title={
-              active
-                ? `Compare with ${active.model.name}`
-                : 'Choose a model to compare with'
-            }
+            data-side={side}
+            data-add-button={canAdd && side === 'right' ? '' : undefined}
+            aria-label={title}
+            title={title}
             className={cn(
-              'flex h-8 min-w-0 items-center gap-2 rounded-[var(--r)] border px-2.5 text-[14px] font-medium text-text transition-colors',
+              'flex h-8 min-w-0 items-center gap-2 rounded-[var(--r)] border pl-2 pr-2.5 text-[14px] font-medium text-text transition-colors',
               open
                 ? 'border-accent bg-accent-900'
                 : 'border-neutral-700 bg-bg hover:border-neutral-500',
             )}
           >
-            <span className="min-w-0 truncate">{active?.model.name ?? 'Add model'}</span>
-            {pending || (active && replayInProgress.has(active.model.slug)) ? (
+            {authorTag && <ProvenanceTagMark label={authorTag} />}
+            <span className="min-w-0 truncate">
+              {active?.model.name ?? (side === 'left' ? 'Model' : 'Add model')}
+            </span>
+            {generating ? (
               <CircleNotch
                 size={12}
                 className="anim-spin flex-none text-accent-300"
@@ -157,6 +205,7 @@ export function ModelPicker({
             sideOffset={6}
             aria-label="Model responses"
             data-add-menu
+            data-side={side}
             onOpenAutoFocus={(event) => {
               if (searchRef.current) {
                 event.preventDefault();
@@ -165,7 +214,7 @@ export function ModelPicker({
             }}
             className={cn(
               POPOVER_SURFACE,
-              'z-40 max-h-[calc(100vh-120px)] w-[min(340px,calc(100vw-32px))] gap-0.5 overflow-y-auto p-1.5',
+              'z-40 max-h-[calc(100vh-120px)] w-[min(360px,calc(100vw-32px))] gap-0.5 overflow-y-auto p-1.5',
             )}
           >
             {confirming ? (
@@ -212,12 +261,18 @@ export function ModelPicker({
               </>
             ) : (
               <>
-                <MicroLabel className="px-2 pb-1 pt-1.5">Responses</MicroLabel>
+                <MicroLabel className="px-2 pb-1 pt-1.5">
+                  {side === 'left' ? 'SHOW ON LEFT' : 'SHOW ON RIGHT'} ·{' '}
+                  {responses.length} RESPONSES
+                </MicroLabel>
                 <div className="flex flex-col gap-0.5">
                   {responses.map((response) => {
                     const isActive = response.model.slug === active?.model.slug;
+                    const isOther = response.model.slug === other?.model.slug;
                     const rowPending = isPendingResponse(response.status);
                     const inProgress = replayInProgress.has(response.model.slug);
+                    const rowTag =
+                      response.model.slug === authorModelSlug ? provenance : null;
                     return (
                       <button
                         key={response.model.slug}
@@ -231,11 +286,16 @@ export function ModelPicker({
                               ? `${response.model.name} — generating replies`
                               : response.status === 'skipped'
                                 ? `${response.model.name} — stopped`
-                                : undefined
+                                : isOther
+                                  ? `${response.model.name} — ${otherLabel}`
+                                  : undefined
                         }
                         onClick={() => {
-                          onSwitch(response.model.slug);
-                          onOpenChange(false);
+                          if (isActive) {
+                            close();
+                          } else {
+                            onAssign(response.model.slug);
+                          }
                         }}
                         className={cn(
                           'flex h-9 items-center gap-2.5 rounded-[var(--r)] px-2 text-left text-[13px] font-medium text-text transition-colors',
@@ -246,14 +306,23 @@ export function ModelPicker({
                           avatarUrl={response.model.avatarUrl}
                           monogram={response.model.monogram}
                           size={20}
+                          tone={response.source === 'author' ? 'base' : 'neutral'}
                         />
-                        <span className="min-w-0 flex-1 truncate">
-                          {response.model.name}
+                        <span className="flex min-w-0 flex-1 items-center gap-2">
+                          <span className="min-w-0 truncate">{response.model.name}</span>
+                          {rowTag && <ProvenanceTagMark label={rowTag} />}
                         </span>
-                        <WeightClassRowLabel
-                          weightClass={response.model.weightClass}
-                          runSizeGb={response.model.runSizeGb}
-                        />
+                        {isOther ? (
+                          <span className="flex flex-none items-center gap-1 whitespace-nowrap text-[11.5px] font-normal text-neutral-400">
+                            <ArrowsLeftRight size={11} aria-hidden />
+                            {otherLabel}
+                          </span>
+                        ) : (
+                          <WeightClassRowLabel
+                            weightClass={response.model.weightClass}
+                            runSizeGb={response.model.runSizeGb}
+                          />
+                        )}
                         {rowPending || inProgress ? (
                           <CircleNotch
                             size={12}
@@ -283,7 +352,7 @@ export function ModelPicker({
                 {showsAdd && (
                   <>
                     <div className="my-1 h-px bg-neutral-800" />
-                    <MicroLabel className="px-2 pb-1 pt-1.5">Add a model</MicroLabel>
+                    <MicroLabel className="px-2 pb-1 pt-1.5">ADD A MODEL</MicroLabel>
                     <label className="relative block px-1 pb-1">
                       <span className="sr-only">Search models</span>
                       <MagnifyingGlass
@@ -365,7 +434,8 @@ export function ModelPicker({
                   </span>
                 )}
                 <span className="px-2 pb-1 pt-1.5 text-[12px] leading-[1.45] text-neutral-400">
-                  Runs the same prompt through the model&apos;s hosted API.
+                  Picking the model shown on the other side swaps them. New models
+                  run the same prompt through their hosted API.
                 </span>
               </>
             )}
@@ -381,11 +451,8 @@ export function ModelPicker({
           />
         </span>
       )}
-      <span className="hidden shrink-0 whitespace-nowrap text-[12px] text-neutral-400 min-[560px]:inline">
-        {responses.length} {responses.length === 1 ? 'response' : 'responses'}
-      </span>
       <div className="flex-1" />
-      {replayInProgress.size > 0 && (
+      {active && replayInProgress.has(active.model.slug) && (
         <span
           data-replay-in-progress
           className="hidden shrink-0 whitespace-nowrap rounded-[var(--r)] border border-accent-700 px-1.5 py-1 text-[10.5px] font-medium leading-none text-accent-200 min-[900px]:inline-flex"

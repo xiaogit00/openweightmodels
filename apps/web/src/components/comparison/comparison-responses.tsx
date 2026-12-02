@@ -4,37 +4,63 @@ import { Check, Copy, WarningCircle } from '@phosphor-icons/react';
 import { isPendingResponse } from '@owm/core/client';
 import type { AnnotationView, Block } from '@owm/core/client';
 import { cn } from '@/lib/utils';
+import type { ComparisonSide } from '@/lib/comparison-sides';
 import { MarkdownView } from '../markdown-view';
 import { MicroLabel } from '../ui/micro-label';
 import { ModelIcon } from '../ui/model-icon';
 import { ModelPicker, type ModelPickerProps } from './model-picker';
 import { GeneratingState, TurnStateLine } from './turn-state';
-import { ComparisonWeightClassChip } from './weight-class-chip';
 import type {
-  ComparisonPageData,
+  AddableModel,
   ComparisonResponseView,
   RunAction,
   TurnInfo,
 } from './types';
 
+export type ComparisonSidesPicker = Pick<
+  ModelPickerProps,
+  | 'responses'
+  | 'replayInProgress'
+  | 'authorModelSlug'
+  | 'provenance'
+  | 'canAdd'
+  | 'atCap'
+  | 'models'
+  | 'addingModelId'
+  | 'addError'
+  | 'turnCount'
+> & {
+  left: ComparisonResponseView | null;
+  right: ComparisonResponseView | null;
+  openMenu: ComparisonSide | null;
+  onOpenChange: (side: ComparisonSide, open: boolean) => void;
+  onAssign: (side: ComparisonSide, slug: string) => void;
+  onAdd: (side: ComparisonSide, model: AddableModel) => void;
+  onSwap: () => void;
+};
+
 export type ComparisonResponsesProps = {
   turns: TurnInfo[];
   multiTurn: boolean;
   responseList: ComparisonResponseView[];
-  leftModel: ComparisonResponseView['model'] | null;
+  sides: {
+    left: ComparisonResponseView | null;
+    right: ComparisonResponseView | null;
+  };
   annOn: boolean;
   kind: string;
   annotations: AnnotationView[];
   openAnnotationId: string | null;
   onOpenAnnotation: (annotationId: string, trigger: HTMLElement) => void;
-  activeStoppedAt: number | null;
+  /** 1-based Turn where a stopped Replay ends, keyed by Model slug. */
+  stoppedAtBySlug: ReadonlyMap<string, number>;
   isAuthor: boolean;
   runBusy: { id: string; action: RunAction } | null;
   runError: { id: string; message: string } | null;
   onRun: (response: ComparisonResponseView, action: RunAction) => void;
   copiedResponseId: string | null;
   onCopyResponse: (response: ComparisonResponseView) => void;
-  picker: ModelPickerProps;
+  picker: ComparisonSidesPicker;
 };
 
 function turnMeta(response: ComparisonResponseView | null | undefined) {
@@ -70,18 +96,18 @@ export function copyResponseText(response: ComparisonResponseView): string {
 }
 
 type CellProps = {
-  side: 'left' | 'right';
+  side: ComparisonSide;
   turn: TurnInfo;
   index: number;
   multiTurn: boolean;
   response: ComparisonResponseView | null | undefined;
-  fallback: { name: string; monogram: string; avatarUrl: string | null };
+  model: ComparisonResponseView | null;
   annOn: boolean;
   kind: string;
   annotations: AnnotationView[];
   openAnnotationId: string | null;
   onOpenAnnotation: (annotationId: string, trigger: HTMLElement) => void;
-  activeStoppedAt: number | null;
+  stoppedAtTurn: number | null;
   turnCount: number;
   isAuthor: boolean;
   runBusy: { id: string; action: RunAction } | null;
@@ -97,13 +123,13 @@ function ResponseCell({
   index,
   multiTurn,
   response,
-  fallback,
+  model,
   annOn,
   kind,
   annotations,
   openAnnotationId,
   onOpenAnnotation,
-  activeStoppedAt,
+  stoppedAtTurn,
   turnCount,
   isAuthor,
   runBusy,
@@ -115,13 +141,18 @@ function ResponseCell({
   const done = response?.status === 'done';
   const pending = Boolean(response && isPendingResponse(response.status));
   const failed = response?.status === 'failed';
-  const name = response?.model.name ?? fallback.name;
-  const monogram = response?.model.monogram ?? fallback.monogram;
-  const avatarUrl = response?.model.avatarUrl ?? fallback.avatarUrl;
+  const name = response?.model.name ?? model?.model.name ?? 'Model';
+  const monogram = response?.model.monogram ?? model?.model.monogram ?? '–';
+  const avatarUrl = response?.model.avatarUrl ?? model?.model.avatarUrl ?? null;
+  // The accent tile follows the author-supplied Response to whichever side it
+  // sits on; platform Models are always neutral.
+  const authorSupplied =
+    (response?.source ?? model?.source) === 'author';
   const meta = turnMeta(response);
 
   return (
     <div
+      data-side={side}
       className={cn(
         'flex min-w-0 flex-col gap-5 border-x border-neutral-700 bg-bg px-6 pb-3 pt-6',
         index > 0 && 'border-t border-t-neutral-800',
@@ -152,7 +183,7 @@ function ResponseCell({
             avatarUrl={avatarUrl}
             monogram={monogram}
             size={24}
-            tone={side === 'left' ? 'base' : 'neutral'}
+            tone={authorSupplied ? 'base' : 'neutral'}
           />
           <span className="text-[13px] font-medium text-neutral-300">{name}</span>
         </div>
@@ -184,13 +215,13 @@ function ResponseCell({
               </button>
             </div>
           </>
-        ) : pending && response && side === 'right' ? (
+        ) : pending && response ? (
           <GeneratingState response={response} />
         ) : (
           <div className="flex flex-col gap-2.5">
             <TurnStateLine
               response={response}
-              stoppedAtTurn={side === 'right' ? activeStoppedAt : null}
+              stoppedAtTurn={stoppedAtTurn}
               turnNumber={turn.position + 1}
               turnCount={turnCount}
             />
@@ -245,22 +276,23 @@ function ResponseCell({
 }
 
 /**
- * Two continuous response cards. The header row sticks under the site header;
- * each Turn is one row so both columns start at the same height. Below 800px
- * the columns stack in Prompt → left → right order and the headers stop
- * sticking.
+ * Two continuous response cards. Both headers are the same Model picker; the
+ * right header carries the swap button in the 16px column gap. The header row
+ * sticks under the site header; each Turn is one row so both columns start at
+ * the same height. Below 800px the columns stack in Prompt → left → right
+ * order and the headers stop sticking.
  */
 export function ComparisonResponses({
   turns,
   multiTurn,
   responseList,
-  leftModel,
+  sides,
   annOn,
   kind,
   annotations,
   openAnnotationId,
   onOpenAnnotation,
-  activeStoppedAt,
+  stoppedAtBySlug,
   isAuthor,
   runBusy,
   runError,
@@ -269,107 +301,99 @@ export function ComparisonResponses({
   onCopyResponse,
   picker,
 }: ComparisonResponsesProps) {
-  const leftResponse =
-    responseList.find((response) => response.model.slug === leftModel?.slug) ?? null;
-  const leftName = leftResponse?.model.name ?? leftModel?.name ?? 'Model';
-  const leftMeta = turnMeta(leftResponse);
+  const sideResponse = (side: ComparisonSide, position: number) => {
+    const slug = sides[side]?.model.slug;
+    if (!slug) return null;
+    return (
+      responseList.find(
+        (response) =>
+          response.model.slug === slug && response.turn.position === position,
+      ) ?? null
+    );
+  };
+
+  const renderPicker = (side: ComparisonSide) => (
+    <ModelPicker
+      side={side}
+      active={sides[side]}
+      other={sides[side === 'left' ? 'right' : 'left']}
+      responses={picker.responses}
+      replayInProgress={picker.replayInProgress}
+      authorModelSlug={picker.authorModelSlug}
+      provenance={picker.provenance}
+      canAdd={picker.canAdd}
+      atCap={picker.atCap}
+      models={picker.models}
+      addingModelId={picker.addingModelId}
+      addError={picker.addError}
+      turnCount={picker.turnCount}
+      open={picker.openMenu === side}
+      onOpenChange={(open) => picker.onOpenChange(side, open)}
+      onAssign={(slug) => picker.onAssign(side, slug)}
+      onAdd={(model) => picker.onAdd(side, model)}
+      onSwap={picker.onSwap}
+    />
+  );
 
   return (
     <div>
       <div className="z-10 grid grid-cols-1 gap-x-4 min-[800px]:sticky min-[800px]:top-[53px] min-[800px]:grid-cols-2">
-        <div className="relative z-[14] hidden h-12 min-w-0 items-center gap-2.5 rounded-t-lg border border-neutral-700 bg-surface px-[18px] min-[800px]:flex">
-          <span className="min-w-0 truncate text-[14.5px] font-medium">{leftName}</span>
-          <ComparisonWeightClassChip
-            weightClass={leftModel?.weightClass ?? null}
-            runSizeGb={leftModel?.runSizeGb ?? null}
-          />
-          <div className="flex-1" />
-          {leftMeta && (
-            <span className="whitespace-nowrap text-[12px] text-neutral-400">
-              {leftMeta}
-            </span>
-          )}
-        </div>
-        <ModelPicker {...picker} />
+        {renderPicker('left')}
+        {renderPicker('right')}
       </div>
 
       <div className="grid grid-cols-1 gap-x-4 min-[800px]:grid-cols-2">
-        {turns.map((turn, index) => {
-          const turnLeft = leftModel
-            ? responseList.find(
-                (response) =>
-                  response.model.slug === leftModel.slug &&
-                  response.turn.position === turn.position,
-              )
-            : null;
-          const turnActive = picker.active
-            ? responseList.find(
-                (response) =>
-                  response.model.slug === picker.active?.model.slug &&
-                  response.turn.position === turn.position,
-              )
-            : null;
-
-          return (
-            <section
-              key={turn.position}
-              data-turn={turn.position + 1}
-              data-turn-section={turn.position}
-              className="col-span-1 grid min-w-0 grid-cols-1 gap-x-4 min-[800px]:col-span-2 min-[800px]:grid-cols-2"
-            >
-              <ResponseCell
-                side="left"
-                turn={turn}
-                index={index}
-                multiTurn={multiTurn}
-                response={turnLeft}
-                fallback={{
-                  name: leftName,
-                  monogram: leftModel?.monogram ?? '–',
-                  avatarUrl: leftModel?.avatarUrl ?? null,
-                }}
-                annOn={annOn}
-                kind={kind}
-                annotations={annotations}
-                openAnnotationId={openAnnotationId}
-                onOpenAnnotation={onOpenAnnotation}
-                activeStoppedAt={activeStoppedAt}
-                turnCount={turns.length}
-                isAuthor={isAuthor}
-                runBusy={runBusy}
-                runError={runError}
-                onRun={onRun}
-                copiedResponseId={copiedResponseId}
-                onCopyResponse={onCopyResponse}
-              />
-              <ResponseCell
-                side="right"
-                turn={turn}
-                index={index}
-                multiTurn={multiTurn}
-                response={turnActive}
-                fallback={{
-                  name: picker.active?.model.name ?? 'Model',
-                  monogram: picker.active?.model.monogram ?? '--',
-                  avatarUrl: picker.active?.model.avatarUrl ?? null,
-                }}
-                annOn={annOn}
-                kind={kind}
-                annotations={annotations}
-                openAnnotationId={openAnnotationId}
-                onOpenAnnotation={onOpenAnnotation}
-                activeStoppedAt={activeStoppedAt}
-                turnCount={turns.length}
-                isAuthor={isAuthor}
-                runBusy={runBusy}
-                runError={runError}
-                onRun={onRun}
-                copiedResponseId={copiedResponseId}
-                onCopyResponse={onCopyResponse}
-              />
-            </section>
-          );
-        })}
+        {turns.map((turn, index) => (
+          <section
+            key={turn.position}
+            data-turn={turn.position + 1}
+            data-turn-section={turn.position}
+            className="col-span-1 grid min-w-0 grid-cols-1 gap-x-4 min-[800px]:col-span-2 min-[800px]:grid-cols-2"
+          >
+            <ResponseCell
+              side="left"
+              turn={turn}
+              index={index}
+              multiTurn={multiTurn}
+              response={sideResponse('left', turn.position)}
+              model={sides.left}
+              annOn={annOn}
+              kind={kind}
+              annotations={annotations}
+              openAnnotationId={openAnnotationId}
+              onOpenAnnotation={onOpenAnnotation}
+              stoppedAtTurn={stoppedAtBySlug.get(sides.left?.model.slug ?? '') ?? null}
+              turnCount={turns.length}
+              isAuthor={isAuthor}
+              runBusy={runBusy}
+              runError={runError}
+              onRun={onRun}
+              copiedResponseId={copiedResponseId}
+              onCopyResponse={onCopyResponse}
+            />
+            <ResponseCell
+              side="right"
+              turn={turn}
+              index={index}
+              multiTurn={multiTurn}
+              response={sideResponse('right', turn.position)}
+              model={sides.right}
+              annOn={annOn}
+              kind={kind}
+              annotations={annotations}
+              openAnnotationId={openAnnotationId}
+              onOpenAnnotation={onOpenAnnotation}
+              stoppedAtTurn={stoppedAtBySlug.get(sides.right?.model.slug ?? '') ?? null}
+              turnCount={turns.length}
+              isAuthor={isAuthor}
+              runBusy={runBusy}
+              runError={runError}
+              onRun={onRun}
+              copiedResponseId={copiedResponseId}
+              onCopyResponse={onCopyResponse}
+            />
+          </section>
+        ))}
 
         <div className="hidden h-4 rounded-b-lg border-x border-b border-neutral-700 bg-bg min-[800px]:block" />
         <div className="h-4 rounded-b-lg border-x border-b border-neutral-700 bg-bg" />

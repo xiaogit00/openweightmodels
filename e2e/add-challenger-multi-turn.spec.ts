@@ -3,9 +3,9 @@ import { expect, test } from '@playwright/test';
 test('add a generated Model to a published multi-Turn Comparison replays every Turn', async ({ page, browser }) => {
   const title = `E2E conversation add ${Date.now()}`;
   const script = [
-    { prompt: 'First question about queues', authorOutput: 'BASE ONE: a queue bounds memory.' },
-    { prompt: 'Second question about backpressure', authorOutput: 'BASE TWO: reject early.' },
-    { prompt: 'Third question about fairness', authorOutput: 'BASE THREE: use FIFO.' },
+    { prompt: 'First question about queues', authorOutput: 'AUTHOR ONE: a queue bounds memory.' },
+    { prompt: 'Second question about backpressure', authorOutput: 'AUTHOR TWO: reject early.' },
+    { prompt: 'Third question about fairness', authorOutput: 'AUTHOR THREE: use FIFO.' },
   ];
 
   const signedIn = await page.request.post('/api/dev/user', { data: { handle: 'ana' } });
@@ -16,20 +16,20 @@ test('add a generated Model to a published multi-Turn Comparison replays every T
   const { models } = (await modelsResponse.json()) as {
     models: Array<{ id: string; slug: string }>;
   };
-  const base = models.find((model) => model.slug === 'llama-3-3-70b');
+  const authorModel = models.find((model) => model.slug === 'llama-3-3-70b');
   const generatedModel = models.find((model) => model.slug === 'qwen-3-8-27b');
   const added = models.find((model) => model.slug === 'deepseek-v4-1-flash');
-  expect(base).toBeTruthy();
+  expect(authorModel).toBeTruthy();
   expect(generatedModel).toBeTruthy();
   expect(added).toBeTruthy();
 
   const form = new FormData();
   form.set('turns', JSON.stringify(script));
-  form.set('author_model_id', base!.id);
+  form.set('author_model_id', authorModel!.id);
   form.set('title', title);
   form.set('effort', '1');
   form.append('categories', 'Coding');
-  form.append('model_ids', base!.id);
+  form.append('model_ids', authorModel!.id);
   form.append('model_ids', generatedModel!.id);
 
   const created = await page.request.post('/api/comparisons', { multipart: form });
@@ -66,7 +66,7 @@ test('add a generated Model to a published multi-Turn Comparison replays every T
   // The Replay streams in: the new model appears immediately for the Author
   // with a marker while its later Turns are still pending.
   await expect(page.locator('[data-replay-in-progress]')).toBeVisible();
-  await page.locator('[data-model-picker]').click();
+  await page.locator('[data-model-picker][data-side="right"]').click();
   const authorTab = page.locator('[data-model-tab="deepseek-v4-1-flash"]');
   await expect(authorTab).toBeVisible();
   await page.keyboard.press('Escape');
@@ -79,7 +79,7 @@ test('add a generated Model to a published multi-Turn Comparison replays every T
     .poll(
       async () => {
         await reader.goto(`/comparisons/${id}`);
-        await reader.locator('[data-model-picker]').click();
+        await reader.locator('[data-model-picker][data-side="right"]').click();
         await reader.locator('[data-add-menu]').waitFor({ state: 'visible' });
         return reader.locator('[data-model-tab="deepseek-v4-1-flash"]').count();
       },
@@ -99,6 +99,11 @@ test('add a generated Model to a published multi-Turn Comparison replays every T
       { timeout: 60_000 },
     )
     .toBeGreaterThan(0);
+
+  // The legacy `?model=` link still opens that Model on the right.
+  await expect(
+    reader.locator('[data-model-picker][data-side="right"]'),
+  ).toContainText('DeepSeek V4.1 Flash');
 
   await expect(page.locator('[data-replay-in-progress]')).toHaveCount(0);
   await expect(page.locator('[data-add-button]')).toBeVisible();

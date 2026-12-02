@@ -4,6 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AnnotationKind, AnnotationView } from '@owm/core/client';
 import { isPendingResponse } from '@owm/core/client';
 import { signInPath } from '@/lib/next-path';
+import {
+  assignSide,
+  reconcileSides,
+  resolveSides,
+  swapSides,
+  type ComparisonSide,
+  type SidePair,
+} from '@/lib/comparison-sides';
 import { modelsWithReplayInProgress, toResponseViewModel } from '@/lib/comparison-responses';
 import {
   isResponseStatus,
@@ -11,7 +19,8 @@ import {
   type JobStreamEvent,
 } from '@/lib/run-events';
 import { SiteHeader } from './site-header';
-import { ComparisonHead } from './comparison/comparison-head';import {
+import { ComparisonHead } from './comparison/comparison-head';
+import {
   ANNOTATION_POPOVER_GUTTER,
   ANNOTATION_POPOVER_WIDTH,
   AnnotateSelectionButton,
@@ -35,8 +44,8 @@ import type {
 
 export type { ComparisonPageData, ComparisonResponseView } from './comparison/types';
 
-/** Site header (53) + sticky response headers (48) + 8px breathing room. */
-const TURN_SCROLL_OFFSET = 53 + 48 + 8;
+/** Site header (53) + sticky response headers (46) + 8px breathing room. */
+const TURN_SCROLL_OFFSET = 53 + 46 + 8;
 /** The last Turn whose top is above this point owns the rail's label. */
 const TURN_SPY_THRESHOLD = 200;
 
@@ -53,7 +62,7 @@ export function ComparisonView(props: ComparisonPageData) {
     currentUserId,
     viewerSignedIn,
     viewerSuspended,
-    initialModel,
+    initialSides,
     initialAnnOn,
     handle,
   } = props;
@@ -69,7 +78,7 @@ export function ComparisonView(props: ComparisonPageData) {
 
   const [responseList, setResponseList] = useState(responses);
   const [activeTurnPosition, setActiveTurnPosition] = useState<number | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<ComparisonSide | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const [addingModelId, setAddingModelId] = useState<string | null>(null);
   const [runBusy, setRunBusy] = useState<{ id: string; action: RunAction } | null>(null);
@@ -115,12 +124,9 @@ export function ComparisonView(props: ComparisonPageData) {
       (left, right) => left.modelPosition - right.modelPosition,
     );
   }, [responseList, isAuthor]);
-  // The left column is the first visible Model; the right is the reader's
-  // `?model` selection or the second visible Model.
-  const leftModel = visibleModels[0] ?? null;
-  const rightOptions = useMemo(
-    () => visibleModels.filter((response) => response.model.slug !== leftModel?.model.slug),
-    [visibleModels, leftModel?.model.slug],
+  const visibleSlugs = useMemo(
+    () => visibleModels.map((response) => response.model.slug),
+    [visibleModels],
   );
   // A Model with no finished Turn and every Turn skipped is no longer holding a
   // slot; the author-supplied Model always does.
@@ -142,12 +148,20 @@ export function ComparisonView(props: ComparisonPageData) {
   // The Add affordance belongs to published Comparisons; a ready draft still
   // goes through the Job page to publish.
   const canAdd = isAuthor && comparison.status === 'published';
-  const initialSlug =
-    rightOptions.find((response) => response.model.slug === initialModel)?.model.slug ??
-    rightOptions[0]?.model.slug ??
-    null;
 
-  const [activeSlug, setActiveSlug] = useState<string | null>(initialSlug);
+  // The visible pair is derived from one `[left, right]` state. The URL seeds
+  // it on first load; `reconcileSides` repairs it when a Replay settles and the
+  // visible Model set changes.
+  const [pairState, setPairState] = useState<SidePair>(() =>
+    resolveSides(
+      { l: initialSides.left, r: initialSides.right, model: initialSides.legacy },
+      visibleSlugs,
+    ),
+  );
+  const sides = useMemo(
+    () => reconcileSides(pairState, visibleSlugs),
+    [pairState, visibleSlugs],
+  );
   const [annOn, setAnnOn] = useState(initialAnnOn);
   const [kind, setKind] = useState<'All' | AnnotationKind>('All');
   const [annotations, setAnnotations] = useState(initialAnnotations);
@@ -177,17 +191,27 @@ export function ComparisonView(props: ComparisonPageData) {
     }
   }, []);
 
-  const active = visibleModels.find((response) => response.model.slug === activeSlug) ?? null;
-  const activeStoppedAt = active
-    ? ([...responseList]
-        .filter(
-          (response) =>
-            response.source === 'platform' &&
-            response.model.slug === active.model.slug &&
-            response.status === 'skipped',
-        )
-        .sort((left, right) => left.turn.position - right.turn.position)[0]?.turn.position ?? null)
-    : null;
+  const leftModel = visibleModels.find((response) => response.model.slug === sides.left) ?? null;
+  const rightModel = visibleModels.find((response) => response.model.slug === sides.right) ?? null;
+  const stoppedAtBySlug = useMemo(() => {
+    const stopped = new Map<string, number>();
+    for (const response of responseList) {
+      if (response.source !== 'platform' || response.status !== 'skipped') continue;
+      const position = response.turn.position + 1;
+      const current = stopped.get(response.model.slug);
+      if (current === undefined || position < current) {
+        stopped.set(response.model.slug, position);
+      }
+    }
+    return stopped;
+  }, [responseList]);
+  const authorModelSlug =
+    authorModel?.slug ??
+    responseList.find((response) => response.source === 'author')?.model.slug ??
+    null;
+  // The provenance noun is not stored separately: a multi-Turn author-supplied
+  // Response is an uploaded conversation, a single one is a pasted reply.
+  const provenance = turns.length > 1 ? 'IMPORTED' : 'PASTED';
   const currentTurnIndex = Math.max(
     0,
     turns.findIndex((turn) => turn.position === activeTurnPosition),
@@ -201,7 +225,7 @@ export function ComparisonView(props: ComparisonPageData) {
       `[data-turn-section="${position}"]`,
     );
     if (!section) return;
-    // Clear the site header (53px) and the sticky response headers (48px) plus
+    // Clear the site header (53px) and the sticky response headers (46px) plus
     // an 8px breath, rather than hiding the Turn heading under them.
     const top =
       section.getBoundingClientRect().top +
@@ -771,7 +795,7 @@ export function ComparisonView(props: ComparisonPageData) {
     }
   };
 
-  const addModelToView = async (model: AddableModel) => {
+  const addModelToView = async (model: AddableModel, side: ComparisonSide) => {
     if (addingModelId || atCap) return;
     setAddingModelId(model.id);
     setAddError(null);
@@ -825,8 +849,10 @@ export function ComparisonView(props: ComparisonPageData) {
         blocks: [],
       }));
       setResponseList((current) => [...current, ...queuedViews]);
-      setMenuOpen(false);
-      switchTab(model.slug);
+      // The new Model opens on the side whose menu was used, and the Replay
+      // starts from the POST above.
+      applySides(assignSide(sides, side, model.slug));
+      closeMenusAndPopovers();
     } catch {
       setAddError('Could not add that model. Try again.');
     } finally {
@@ -877,20 +903,29 @@ export function ComparisonView(props: ComparisonPageData) {
               : item,
           ),
         );
-        setActiveSlug((current) => {
-          if (current !== responseView.model.slug) return current;
+        const skipped = responseView.model.slug;
+        const skippedSide: ComparisonSide | null =
+          sides.left === skipped ? 'left' : sides.right === skipped ? 'right' : null;
+        if (skippedSide) {
           const keptEarlierTurn = responseList.some(
             (item) =>
-              item.model.slug === responseView.model.slug &&
+              item.model.slug === skipped &&
               item.status === 'done' &&
               item.turn.position < responseView.turn.position,
           );
-          if (keptEarlierTurn) return current;
-          const fallback = responseList.find(
-            (item) => item.model.slug !== leftModel?.model.slug && item.status === 'done',
-          );
-          return fallback?.model.slug ?? null;
-        });
+          if (!keptEarlierTurn) {
+            const otherSlug = sides[skippedSide === 'left' ? 'right' : 'left'];
+            const fallback = visibleModels.find(
+              (item) =>
+                item.model.slug !== skipped &&
+                item.model.slug !== otherSlug &&
+                item.status === 'done',
+            );
+            if (fallback) {
+              applySides(assignSide(sides, skippedSide, fallback.model.slug));
+            }
+          }
+        }
       }
     } catch {
       setRunError({
@@ -902,10 +937,49 @@ export function ComparisonView(props: ComparisonPageData) {
     }
   };
 
+  const writeSidesToUrl = (next: SidePair) => {
+    const url = new URL(window.location.href);
+    if (next.left) url.searchParams.set('l', next.left);
+    else url.searchParams.delete('l');
+    if (next.right) url.searchParams.set('r', next.right);
+    else url.searchParams.delete('r');
+    // Old links still open, but every link written from now on carries the pair.
+    url.searchParams.delete('model');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+  };
+
+  const applySides = (next: SidePair) => {
+    setPairState(next);
+    writeSidesToUrl(next);
+  };
+
+  const closeMenusAndPopovers = () => {
+    setOpenMenu(null);
+    closePopover(false);
+    setSelection(null);
+  };
+
+  const assign = (side: ComparisonSide, slug: string) => {
+    if (sides[side] === slug) {
+      setOpenMenu(null);
+      return;
+    }
+    applySides(assignSide(sides, side, slug));
+    closeMenusAndPopovers();
+  };
+
+  const swap = () => {
+    applySides(swapSides(sides));
+    closeMenusAndPopovers();
+  };
+
   const copyLink = async () => {
     const url = new URL(window.location.href);
-    if (activeSlug) url.searchParams.set('model', activeSlug);
-    url.searchParams.delete('annotations');
+    if (sides.left) url.searchParams.set('l', sides.left);
+    else url.searchParams.delete('l');
+    if (sides.right) url.searchParams.set('r', sides.right);
+    else url.searchParams.delete('r');
+    url.searchParams.delete('model');
     await navigator.clipboard.writeText(url.toString());
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
@@ -921,14 +995,6 @@ export function ComparisonView(props: ComparisonPageData) {
     } catch {
       // Clipboard access can be refused; the button simply stays unchanged.
     }
-  };
-
-  const switchTab = (slug: string) => {
-    setActiveSlug(slug);
-    setPopover(null);
-    const url = new URL(window.location.href);
-    url.searchParams.set('model', slug);
-    window.history.replaceState(null, '', `${url.pathname}${url.search}`);
   };
 
   return (
@@ -1002,13 +1068,16 @@ export function ComparisonView(props: ComparisonPageData) {
               turns={turns}
               multiTurn={multiTurn}
               responseList={responseList}
-              leftModel={leftModel?.model ?? null}
+              sides={{
+                left: leftModel,
+                right: rightModel,
+              }}
               annOn={annOn}
               kind={kind}
               annotations={visibleAnnotations}
               openAnnotationId={popover?.mode === 'thread' ? popover.id : null}
               onOpenAnnotation={openThread}
-              activeStoppedAt={activeStoppedAt === null ? null : activeStoppedAt + 1}
+              stoppedAtBySlug={stoppedAtBySlug}
               isAuthor={isAuthor}
               runBusy={runBusy}
               runError={runError}
@@ -1016,22 +1085,26 @@ export function ComparisonView(props: ComparisonPageData) {
               copiedResponseId={copiedResponseId}
               onCopyResponse={(response) => void copyResponse(response)}
               picker={{
-                active,
-                responses: rightOptions,
+                left: leftModel,
+                right: rightModel,
+                responses: visibleModels,
                 replayInProgress,
+                authorModelSlug,
+                provenance,
                 canAdd,
                 atCap,
                 models: availableModels,
                 addingModelId,
                 addError,
                 turnCount: turns.length,
-                open: menuOpen,
-                onOpenChange: (open) => {
-                  setMenuOpen(open);
+                openMenu,
+                onOpenChange: (side, open) => {
+                  setOpenMenu(open ? side : null);
                   if (open) setAddError(null);
                 },
-                onSwitch: switchTab,
-                onAdd: (model) => void addModelToView(model),
+                onAssign: assign,
+                onSwap: swap,
+                onAdd: (side, model) => void addModelToView(model, side),
               }}
             />
           </div>
@@ -1085,6 +1158,8 @@ export function ComparisonView(props: ComparisonPageData) {
           initialComments={initialComments}
           visibleModels={visibleModels}
           models={models}
+          authorModelSlug={authorModelSlug}
+          provenance={provenance}
           currentUserId={currentUserId}
           canWrite={canWrite}
           viewerSignedIn={viewerSignedIn}
