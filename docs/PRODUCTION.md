@@ -19,7 +19,9 @@ values for CI.
 > differ from staging, the first-deploy and release sequence, rollback,
 > backup/restore, SES approval, cost and the known provisional choices.
 > The step-by-step owner runbook is ticket 29; the interactive helper is
-> `infra/scripts/prod-wizard.sh`.
+> `infra/scripts/prod-wizard.sh`. To take the environment offline and restore
+> it later, see
+> [`docs/PRODUCTION-HIBERNATION.md`](PRODUCTION-HIBERNATION.md).
 
 ---
 
@@ -229,6 +231,11 @@ Restore drill (owner work, run at least once before launch):
 Rotate the provider key by putting a new value in the Secrets Manager secret
 and forcing a new worker deployment. Rotating `owm-prod/auth-secret` signs
 everyone out.
+
+To stop paying for the environment entirely, follow
+[`docs/PRODUCTION-HIBERNATION.md`](PRODUCTION-HIBERNATION.md). It covers the
+snapshot-and-verify drill, the teardown order (RDS is `RETAIN`, the ALB and
+database have deletion protection), the reduced cost and the relaunch path.
 
 ---
 

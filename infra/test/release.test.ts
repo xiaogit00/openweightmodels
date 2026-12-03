@@ -112,6 +112,12 @@ describe('release script', () => {
     expect(script).toContain('aborting before the migration task');
   });
 
+  it('skips the pre-migration snapshot when the same run restores the database', () => {
+    expect(script).toContain('OWM_DB_SNAPSHOT_IDENTIFIER');
+    expect(script).toContain('FOUNDATION_EXISTED');
+    expect(script).toContain('restored from $OWM_DB_SNAPSHOT_IDENTIFIER in this run');
+  });
+
   it('can verify and reuse an existing image tag for a hotfix', () => {
     expect(script).toContain('SKIP_BUILD');
     expect(script).toContain('aws ecr describe-images');

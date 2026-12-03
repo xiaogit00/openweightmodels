@@ -224,6 +224,47 @@ describe('production foundation', () => {
   });
 });
 
+describe('production database restore', () => {
+  const snapshot = 'owm-prod-hibernate-20261203T000000Z';
+  const { foundation } = synth(productionConfig({ dbSnapshotIdentifier: snapshot }));
+
+  it('restores the snapshot instead of creating an empty database', () => {
+    const databases = foundation.findResources('AWS::RDS::DBInstance');
+    expect(Object.keys(databases)).toHaveLength(1);
+    const [database] = Object.values(databases) as Array<Record<string, any>>;
+
+    expect(database.Properties).toMatchObject({
+      DBSnapshotIdentifier: snapshot,
+      Engine: 'postgres',
+      MultiAZ: true,
+      DeletionProtection: true,
+      PubliclyAccessible: false,
+    });
+    // A restore inherits the database name, the master username, the engine
+    // version, the storage size and the encryption state from the snapshot.
+    // (DatabaseInstanceFromSnapshot never renders StorageEncrypted at all.)
+    expect(database.Properties.DBName).toBeUndefined();
+    expect(database.Properties.MasterUsername).toBeUndefined();
+    expect(database.Properties.EngineVersion).toBeUndefined();
+    expect(database.Properties.AllocatedStorage).toBeUndefined();
+    expect(database.Properties.StorageEncrypted).toBeUndefined();
+    expect(database.Properties.MasterUserPassword).toBeDefined();
+  });
+
+  it('creates the database secret the restored instance resets to', () => {
+    foundation.hasResourceProperties('AWS::SecretsManager::Secret', {
+      Name: 'owm-prod/database',
+      GenerateSecretString: Match.objectLike({
+        GenerateStringKey: 'password',
+        SecretStringTemplate: '{"username":"owm"}',
+      }),
+    });
+    foundation.hasResourceProperties('AWS::SecretsManager::SecretTargetAttachment', {
+      TargetType: 'AWS::RDS::DBInstance',
+    });
+  });
+});
+
 describe('production app', () => {
   const { app } = synth();
 
@@ -418,5 +459,36 @@ describe('production deployment config', () => {
     expect(() =>
       loadDeploymentConfig(context({ ...required, environment: 'prod' })),
     ).toThrow(/staging" or "production/);
+  });
+
+  it('reads a snapshot restore from OWM_DB_SNAPSHOT_IDENTIFIER', () => {
+    vi.stubEnv('OWM_DB_SNAPSHOT_IDENTIFIER', 'owm-prod-hibernate-20261203T000000Z');
+    try {
+      const config = loadDeploymentConfig(
+        context({ ...required, environment: 'production' }),
+      );
+      expect(config.dbSnapshotIdentifier).toBe('owm-prod-hibernate-20261203T000000Z');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('leaves the snapshot unset for a normal deploy', () => {
+    const config = loadDeploymentConfig(
+      context({ ...required, environment: 'production' }),
+    );
+    expect(config.dbSnapshotIdentifier).toBeUndefined();
+  });
+
+  it('rejects a malformed snapshot identifier', () => {
+    expect(() =>
+      loadDeploymentConfig(
+        context({
+          ...required,
+          environment: 'production',
+          dbSnapshotIdentifier: 'not a snapshot; drop table users',
+        }),
+      ),
+    ).toThrow(/must be an RDS snapshot name or ARN/);
   });
 });

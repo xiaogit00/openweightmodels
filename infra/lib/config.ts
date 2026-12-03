@@ -52,6 +52,13 @@ export type DeploymentConfig = {
   dbDeleteAutomatedBackups: boolean;
   /** `DESTROY` for disposable staging data, `RETAIN` once production holds users. */
   dbRemovalPolicy: 'DESTROY' | 'RETAIN';
+  /**
+   * Manual RDS snapshot to restore the database from instead of creating an
+   * empty instance. Set it to relaunch a hibernated environment and keep it
+   * for every later deploy of that environment (docs/PRODUCTION-HIBERNATION.md
+   * §2.4); unsetting it would replace the restored database with an empty one.
+   */
+  dbSnapshotIdentifier?: string;
   redisNumCacheClusters: number;
   redisAutomaticFailover: boolean;
   redisMultiAz: boolean;
@@ -495,6 +502,20 @@ export function loadDeploymentConfig(app: App): DeploymentConfig {
     throw new Error('dbBackupRetentionDays must be between 0 and 35');
   }
 
+  // The restore input becomes part of the database definition, so it stays set
+  // for every later deploy of the restored environment. Changing the value
+  // restores that snapshot instead, which is why only a name or a
+  // shared-snapshot ARN is accepted.
+  const dbSnapshotIdentifier = resolved(
+    context,
+    'dbSnapshotIdentifier',
+    'OWM_DB_SNAPSHOT_IDENTIFIER',
+    undefined,
+  );
+  if (dbSnapshotIdentifier && !/^[A-Za-z0-9:._/-]+$/.test(dbSnapshotIdentifier)) {
+    throw new Error('dbSnapshotIdentifier must be an RDS snapshot name or ARN');
+  }
+
   return {
     environment,
     stackPrefix,
@@ -552,6 +573,7 @@ export function loadDeploymentConfig(app: App): DeploymentConfig {
     dbDeletionProtection: profile.dbDeletionProtection,
     dbDeleteAutomatedBackups: profile.dbDeleteAutomatedBackups,
     dbRemovalPolicy: profile.dbRemovalPolicy,
+    dbSnapshotIdentifier,
     redisNumCacheClusters: profile.redisNumCacheClusters,
     redisAutomaticFailover: profile.redisAutomaticFailover,
     redisMultiAz: profile.redisMultiAz,

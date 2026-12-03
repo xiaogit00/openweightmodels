@@ -115,23 +115,17 @@ export class FoundationStack extends Stack {
     redisSecurityGroup.addIngressRule(this.webSecurityGroup, ec2.Port.tcp(6379), 'web');
     redisSecurityGroup.addIngressRule(this.workerSecurityGroup, ec2.Port.tcp(6379), 'worker');
 
-    const database = new rds.DatabaseInstance(this, 'Postgres', {
-      engine: rds.DatabaseInstanceEngine.postgres({
-        version: rds.PostgresEngineVersion.VER_17_5,
-      }),
-      instanceType: ec2.InstanceType.of(
-        ec2.InstanceClass[
-          config.dbInstanceClass as keyof typeof ec2.InstanceClass
-        ] as ec2.InstanceClass,
-        ec2.InstanceSize[config.dbInstanceSize as keyof typeof ec2.InstanceSize] as ec2.InstanceSize,
-      ),
+    const instanceType = ec2.InstanceType.of(
+      ec2.InstanceClass[
+        config.dbInstanceClass as keyof typeof ec2.InstanceClass
+      ] as ec2.InstanceClass,
+      ec2.InstanceSize[config.dbInstanceSize as keyof typeof ec2.InstanceSize] as ec2.InstanceSize,
+    );
+    const databaseSettings = {
+      instanceType,
       vpc: this.vpc,
       vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS },
       securityGroups: [databaseSecurityGroup],
-      databaseName: 'openweightmodels',
-      credentials: rds.Credentials.fromGeneratedSecret('owm', {
-        secretName: `${name}/database`,
-      }),
       allocatedStorage: config.dbAllocatedStorage,
       maxAllocatedStorage: config.dbMaxAllocatedStorage,
       storageEncrypted: true,
@@ -145,7 +139,60 @@ export class FoundationStack extends Stack {
       removalPolicy:
         config.dbRemovalPolicy === 'RETAIN' ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
       publiclyAccessible: false,
+    };
+    const postgresEngine = rds.DatabaseInstanceEngine.postgres({
+      version: rds.PostgresEngineVersion.VER_17_5,
     });
+
+    // Relaunch after hibernation (docs/PRODUCTION-HIBERNATION.md §5): restore
+    // the snapshot instead of creating an empty database. The snapshot carries
+    // the schema, the data, the engine version and the allocated storage, so
+    // those stay out of the template. A fresh credential secret is generated
+    // and CloudFormation resets the restored instance's master password to it;
+    // the master username stays `owm` because it comes from the snapshot.
+    //
+    // This mode is permanent for the lifetime of the restored stack. Unsetting
+    // `OWM_DB_SNAPSHOT_IDENTIFIER` switches back to `DatabaseInstance`, whose
+    // `MasterUsername` and `DBName` are replacement-triggering, so it would
+    // replace the restored database with an empty one.
+    const restoredDatabaseSecret = config.dbSnapshotIdentifier
+      ? new secretsmanager.Secret(this, 'DatabaseSecret', {
+          secretName: `${name}/database`,
+          description: 'Master credentials for the database restored from a snapshot',
+          generateSecretString: {
+            secretStringTemplate: JSON.stringify({ username: 'owm' }),
+            generateStringKey: 'password',
+            excludePunctuation: true,
+            passwordLength: 30,
+          },
+        })
+      : undefined;
+
+    const database = config.dbSnapshotIdentifier
+      ? new rds.DatabaseInstanceFromSnapshot(this, 'Postgres', {
+          ...databaseSettings,
+          engine: postgresEngine,
+          snapshotIdentifier: config.dbSnapshotIdentifier,
+          credentials: rds.SnapshotCredentials.fromSecret(restoredDatabaseSecret!),
+        })
+      : new rds.DatabaseInstance(this, 'Postgres', {
+          ...databaseSettings,
+          engine: postgresEngine,
+          databaseName: 'openweightmodels',
+          credentials: rds.Credentials.fromGeneratedSecret('owm', {
+            secretName: `${name}/database`,
+          }),
+        });
+
+    if (config.dbSnapshotIdentifier) {
+      // Let the snapshot decide the engine version and the storage size.
+      // Restoring to the pinned version fails when autoMinorVersionUpgrade
+      // moved the source forward, and storage autoscaling can make the
+      // snapshot larger than dbAllocatedStorage.
+      const restored = database.node.defaultChild as rds.CfnDBInstance;
+      restored.addPropertyDeletionOverride('EngineVersion');
+      restored.addPropertyDeletionOverride('AllocatedStorage');
+    }
 
     const redisSubnetGroup = new elasticache.CfnSubnetGroup(this, 'RedisSubnetGroup', {
       description: `${name} private subnets`,

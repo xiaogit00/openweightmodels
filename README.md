@@ -235,6 +235,7 @@ visual suite there.
 | `docs/IMPLEMENTATION-STATUS.md` | What is built, what is missing, known issues, next steps |
 | `docs/DEPLOYMENT.md` | AWS staging topology, first deploy, release, rollback, cost and smoke tests |
 | `docs/PRODUCTION.md` | Production profile, first deploy, tag releases, rollback, cost and launch gates |
+| `docs/PRODUCTION-HIBERNATION.md` | Taking production offline: snapshot drill, teardown order, cost after, relaunch |
 | `docs/ITERATING.md` | Day-to-day loop: local development, pre-release checks, deploying to staging |
 | `docs/STACK-CHALLENGES.md` | 70 hands-on challenges for Docker, queues, BullMQ, Redis, AWS, CDK and CI/CD |
 | `docs/CODEBASE-TOUR.md` | Guided explanation of every stack layer, data model, end-to-end flows and extension points |

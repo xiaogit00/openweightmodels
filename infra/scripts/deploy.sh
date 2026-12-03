@@ -38,6 +38,12 @@
 #   SKIP_SNAPSHOT=1   skip the production pre-migration RDS snapshot
 #   SKIP_SMOKE=1      skip the post-deploy /api/health request
 #
+# Hibernation relaunch only (docs/PRODUCTION-HIBERNATION.md §5):
+#   OWM_DB_SNAPSHOT_IDENTIFIER
+#                     restore the database from this manual RDS snapshot
+#                     instead of creating an empty one. Keep it set for every
+#                     later deploy of the restored environment.
+#
 # Optional sizing/count overrides (CDK context):
 #   OWM_WEB_DESIRED_COUNT, OWM_MIN_WEB_TASKS, OWM_MAX_WEB_TASKS
 #   OWM_WORKER_DESIRED_COUNT, OWM_MIN_WORKER_TASKS, OWM_MAX_WORKER_TASKS
@@ -246,6 +252,14 @@ fi
 # First run: the ECR repositories must exist before images can be pushed, and
 # the task definitions can point at an image that does not exist yet because
 # nothing runs until the App stack is created.
+#
+# Whether the foundation already exists also decides one thing later: a run
+# that creates it and restores the database from a snapshot does not need a
+# pre-migration snapshot, because the restored snapshot is the rollback point.
+FOUNDATION_EXISTED=0
+if aws cloudformation describe-stacks --stack-name "$FOUNDATION" >/dev/null 2>&1; then
+  FOUNDATION_EXISTED=1
+fi
 FOUNDATION_CREATED=0
 if ! aws ecr describe-repositories --repository-names "${NAME_PREFIX}-web" >/dev/null 2>&1; then
   echo "Creating the foundation stack before the first image push"
@@ -302,6 +316,10 @@ snapshot_database() {
   fi
   if [[ "${SKIP_SNAPSHOT:-0}" == "1" ]]; then
     echo "Skipping the pre-migration snapshot because SKIP_SNAPSHOT=1"
+    return
+  fi
+  if [[ -n "${OWM_DB_SNAPSHOT_IDENTIFIER:-}" && "$FOUNDATION_EXISTED" == "0" ]]; then
+    echo "Skipping the pre-migration snapshot: restored from $OWM_DB_SNAPSHOT_IDENTIFIER in this run"
     return
   fi
   if [[ "$FOUNDATION_CREATED" == "1" ]]; then
